@@ -1,5 +1,6 @@
 """The MCP server, driven through a real MCP client against the fixture pages."""
 import asyncio
+import os
 import sys
 
 import pytest
@@ -190,7 +191,8 @@ def test_real_stdio_process_speaks_mcp_and_keeps_stdout_clean(site):
     from mcp import ClientSession
 
     async def go():
-        params = StdioServerParameters(command=sys.executable, args=["-m", "selfbrowse.mcp_server", "--modes", "step"])
+        params = StdioServerParameters(command=sys.executable, env=dict(os.environ),      # the child tests this same code
+                                       args=["-m", "selfbrowse.mcp_server", "--modes", "step", "--allow-local"])
         async with stdio_client(params) as (r, w):
             async with ClientSession(r, w) as s:
                 await s.initialize()
