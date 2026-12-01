@@ -20,7 +20,7 @@ The name after `SELFBROWSE_SECRET_` is the name the model uses: `SELFBROWSE_SECR
 For one command only, set the variable in front of it (the value is still visible in your history, so use this for throwaway values):
 
 ```bash
-SELFBROWSE_SECRET_pw='throwaway' selfbrowse "log in to the staging site and open settings"
+SELFBROWSE_SECRET_pw='throwaway' selfbrowse "log in to staging.example.com and open settings"
 ```
 
 Or keep them in a file outside the project and load it when you need it:
@@ -58,4 +58,22 @@ Tips:
 - Use `--profile DIR` to log in once and keep the session, so later runs need no secret.
 - For 2FA codes, CAPTCHAs and one-off values you do not want stored, let the model call `ask_human`; you type it in the browser window.
 - Secrets hide what the model sees from the agent's side. They do not stop a page from showing your own details back (an account name, an email address). Add `--redact-pii` (or `--redact-presidio` for names too) for that.
-- Pair secrets with `--allow-domain`, so a credential can only be typed on the site you meant.
+- Tie a password to its site with `--secret-site` when the task could mention other sites too.
+
+## Where a secret may be typed
+
+On the command line, a secret is typed only on:
+
+1. its own site, if you give one: `--secret-site pw=example.com` (subdomains included);
+2. otherwise a site named in your task (`example.com/login`) or given with `--allow-domain`.
+
+Anywhere else nothing is typed, and the model is told why. An email address in the task does not count as naming its domain. If you sign in through another company's page (single sign-on), tie the secret to that site. To allow a secret on any site, say so: `--secret-site pw='*'`.
+
+The check is on the address of the page in the tab. It does not look inside it: a frame from another company on a page of that site could still be typed into.
+
+**Python** does not apply rule 2 unless you ask: without it, a secret with no entry in `sensitive_sites` is typed anywhere.
+
+```python
+BrowseAgent(task, sensitive={"pw": pw}, sensitive_sites={"pw": "example.com"})   # only there
+BrowseAgent(task, sensitive={"pw": pw}, secrets_on_task_sites_only=True)         # the command-line rules
+```

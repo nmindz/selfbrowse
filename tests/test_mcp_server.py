@@ -108,7 +108,7 @@ def test_guardrails_block_other_sites_and_risky_clicks(served, site):
 
 def test_secrets_are_substituted_but_never_shown(served, site):
     async def go():
-        cfg = ServerConfig(secrets={"pw": "hunter2"})
+        cfg = ServerConfig(secrets={"pw": "hunter2"}, secret_sites={"pw": "127.0.0.1"})
         async with Client(served(cfg)) as c:
             await call(c, "browser_goto", url=site("shop.html"))
             snap = text_of(await call(c, "browser_snapshot"))
@@ -118,6 +118,16 @@ def test_secrets_are_substituted_but_never_shown(served, site):
             bad = text_of(await call(c, "browser_type", ref=ref, text="<secret:nope>"))
             assert "Unknown secret" in bad and "hunter2" not in bad
         return served  # noqa
+    run(go())
+
+
+def test_a_secret_with_no_site_and_no_allow_list_is_not_typed(served, site):
+    async def go():
+        async with Client(served(ServerConfig(secrets={"pw": "hunter2"}))) as c:
+            await call(c, "browser_goto", url=site("shop.html"))
+            ref = ref_of(text_of(await call(c, "browser_snapshot")), "Password")
+            out = text_of(await call(c, "browser_type", ref=ref, text="<secret:pw>"))
+            assert "not tied to a site" in out and "--secret-site" in out and "hunter2" not in out
     run(go())
 
 
