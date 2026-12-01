@@ -1,4 +1,5 @@
 """Prompts. Short on purpose: this text is sent on every step."""
+from datetime import date
 
 SYSTEM = """You control a web browser to complete the user's task.
 After every action you receive the current page as a numbered list. Each line is #<ref> <role> "<label>", with notes in parentheses (a link's target, a field's current value, focused, checked).
@@ -14,6 +15,12 @@ Rules:
 - Never enter payment details, and do not place orders or send messages unless the task clearly asks.
 - If stuck after a few tries, try a different approach; if impossible, call done with success=false and say why.
 - Call done as soon as the task is complete. Keep answers short and factual."""
+
+
+def date_note() -> str:
+    """Today's date, so the model does not guess the year for a date like "Dec 8"."""
+    return f"\n- Today is {date.today():%A, %Y-%m-%d}."
+
 
 PAGE_SEP = "\n--- page ---\n"
 READ_PREFIX = "Visible text:\n"

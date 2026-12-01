@@ -15,7 +15,7 @@ from selfbrowse.guardrails import Action, Block, Confirm, Guardrail, Guards, Run
 from selfbrowse.knowledge import SiteKnowledge, domain_of
 from selfbrowse.llm import LLM, LLMError, make_llm
 from selfbrowse.handoff import Handler, HandoffRequest, detect_block, terminal_handler
-from selfbrowse.prompts import FULL_READ_CHARS, HUMAN_RULE, KEEP_READS, OLD_PAGE, OLD_READ, PAGE_SEP, READ_PREFIX, SYSTEM
+from selfbrowse.prompts import FULL_READ_CHARS, HUMAN_RULE, KEEP_READS, OLD_PAGE, OLD_READ, PAGE_SEP, READ_PREFIX, SYSTEM, date_note
 from selfbrowse.tools import build_tools, extract_text_tool_call, looks_like_junk, normalize_args
 from selfbrowse.trace import Tracer, TracingLLM
 from selfbrowse.types import RunResult, Step, Usage
@@ -204,7 +204,7 @@ class BrowseAgent:
         self._guard_navigation()
         self._handler = self._resolve_handler()
         self.tools = build_tools(vision=self.vision, human=self._handler is not None, files=bool(self.files), drag=True, saved=bool(self.hints))
-        self._system_text = SYSTEM + (HUMAN_RULE if self._handler else "")
+        self._system_text = SYSTEM + date_note() + (HUMAN_RULE if self._handler else "")
         self._handoffs, self._stop = 0, None
         if hasattr(self.browser, "on_dialog"):
             self.browser.on_dialog = self._dialog_veto
