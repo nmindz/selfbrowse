@@ -11,7 +11,7 @@ from urllib.parse import urlparse
 from selfbrowse import _about
 from selfbrowse.browser import dialog_note
 from selfbrowse.flow import FlowError, FlowRecorder, resolve_flow_path, save_flow
-from selfbrowse.guardrails import Action, Block, Confirm, Guardrail, Guards, RunState, SafeUrls, _host
+from selfbrowse.guardrails import Action, AllowedDomains, Block, Confirm, Guardrail, Guards, PublicOnly, RunState, SafeUrls, _host, hostname, hosts_in_text
 from selfbrowse.knowledge import SiteKnowledge, domain_of
 from selfbrowse.llm import LLM, LLMError, make_llm
 from selfbrowse.handoff import Handler, HandoffRequest, detect_block, terminal_handler
@@ -101,6 +101,9 @@ class BrowseAgent:
         save_flow: write the whole run as a *flow* when it succeeds, so it can be replayed with no model
             (``selfbrowse flow run NAME``). A bare name like ``kayak-fares`` goes to ``<home>/flows/``; a path
             (anything with a folder or ``.json``) is used as given. Typed values become parameters; secrets stay as names.
+        allow_local: let the agent open addresses on this computer or a private network. Off by default, except for
+            hosts named in the task, listed in ``AllowedDomains``, or already open in the browser you pass in.
+            See :class:`selfbrowse.guardrails.PublicOnly`.
         home: data folder (default ``~/.selfbrowse``, or ``$SELFBROWSE_HOME``).
         on_step: callback receiving each :class:`selfbrowse.Step`.
     """
@@ -129,6 +132,7 @@ class BrowseAgent:
         max_handoffs: int = 3,
         guardrails: "list[Guardrail] | None" = None,
         safe_urls: bool = True,
+        allow_local: bool = False,
         trace: "bool | str | Path | Tracer" = False,
         show_prompts: bool = False,
         trace_content: bool = True,
@@ -185,6 +189,11 @@ class BrowseAgent:
         user_guards = list(guardrails or [])
         if safe_urls and not any(isinstance(g, SafeUrls) for g in user_guards):
             user_guards.insert(0, SafeUrls())
+        self._public_only: PublicOnly | None = None
+        if not allow_local and not any(isinstance(g, PublicOnly) for g in user_guards):
+            listed = [d for g in user_guards if isinstance(g, AllowedDomains) for d in g.domains]
+            self._public_only = PublicOnly([*hosts_in_text(task), *listed])
+            user_guards.append(self._public_only)         # last: the person's own rules answer first
         self.guards = Guards(user_guards)
         self._trace_opt, self._show_prompts = trace, show_prompts
         self._trace_content, self._redact_trace = trace_content, redact_trace
@@ -201,6 +210,8 @@ class BrowseAgent:
         for g in self.guards.items:                       # e.g. Presidio: fail now, not mid-run
             getattr(g, "check_ready", lambda: None)()
         self.browser.start()
+        if self._public_only is not None:                 # a page the person already put the browser on is fine
+            self._public_only.permit(hostname(getattr(self.browser, "url", "") or ""))
         self._guard_navigation()
         self._handler = self._resolve_handler()
         self.tools = build_tools(vision=self.vision, human=self._handler is not None, files=bool(self.files), drag=True, saved=bool(self.hints))

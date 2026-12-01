@@ -17,7 +17,9 @@ prefer the structural ones (domain allow-list, confirmation, budgets) for anythi
 """
 from __future__ import annotations
 
+import ipaddress
 import re
+import socket
 from dataclasses import dataclass, field
 from typing import Any
 from urllib.parse import urlparse
@@ -108,6 +110,94 @@ class SafeUrls(Guardrail):
         if urlparse(url).scheme not in ("http", "https") or not hostname(url):
             return Block(f"only http(s) pages are allowed (got {url.split(':')[0]}:)")
         return None
+
+
+_LOCAL_SUFFIXES = (".localhost", ".local", ".internal", ".home.arpa")
+_NUMERIC_HOST = re.compile(r"(?:(?:0x[0-9a-f]*|[0-9]+)\.){0,3}(?:0x[0-9a-f]*|[0-9]+)")
+_FAKE_IP = ipaddress.ip_network("198.18.0.0/15")       # some VPNs and proxies answer every name from this range
+
+
+def _address(host: str) -> "ipaddress.IPv4Address | ipaddress.IPv6Address | None":
+    """``host`` as an IP address, including the short forms a browser accepts (``127.1``, ``0x7f000001``)."""
+    try:
+        ip = ipaddress.ip_address(host.split("%")[0])
+    except ValueError:
+        if not _NUMERIC_HOST.fullmatch(host):
+            return None
+        try:
+            ip = ipaddress.ip_address(socket.inet_aton(host))
+        except (OSError, ValueError):
+            return None
+    return getattr(ip, "ipv4_mapped", None) or ip
+
+
+def is_local_host(host: str) -> bool:
+    """Is ``host`` on this computer or a private network? Looks the name up when it has to."""
+    host = host.lower().rstrip(".")
+    if not host:
+        return False
+    if (ip := _address(host)) is not None:
+        return not ip.is_global or ip.is_multicast
+    if host == "localhost" or host.endswith(_LOCAL_SUFFIXES) or "." not in host:
+        return True
+    try:
+        found = socket.getaddrinfo(host, None, proto=socket.IPPROTO_TCP)
+    except (OSError, UnicodeError):
+        return False                                    # it does not resolve, so the browser cannot reach it either
+    addresses = [a for a in (_address(str(item[4][0])) for item in found) if a is not None]
+    return any((not a.is_global or a.is_multicast) and not (a.version == 4 and a in _FAKE_IP) for a in addresses)
+
+
+def hosts_in_text(text: str) -> list[str]:
+    """The hosts written in a task: ``localhost:3000``, ``http://192.168.1.10/admin``, ``intranet.example.com``."""
+    found = []
+    for word in str(text).split():
+        word = word.strip("\"'`(){}<>,;!?*_").rstrip(".:")
+        if "://" not in word and "@" in word:
+            continue                                    # an email address names no site
+        try:
+            parsed = urlparse(word if "://" in word else "//" + word)
+            host, port = (parsed.hostname or "").rstrip("."), parsed.port
+        except ValueError:
+            continue
+        if host and ("://" in word or "." in host or host == "localhost" or port or ":" in host):
+            found.append(host)
+    return list(dict.fromkeys(found))
+
+
+class PublicOnly(Guardrail):
+    """
+    No addresses on this computer or a private network (localhost, 192.168.x.x, 10.x.x.x, cloud metadata, ...),
+    so a page cannot send the agent to a router, a database console or a metadata service. ``allow`` lists the
+    hosts that are fine anyway, subdomains included.
+
+    It checks pages the browser opens. It does not check what a page itself loads in the background, and a server
+    that redirects there receives that one request before the agent is turned back.
+    """
+
+    def __init__(self, allow: "list[str] | tuple[str, ...]" = ()) -> None:
+        self.allow: list[str] = [a for a in allow if a]
+        self._seen: dict[str, bool] = {}
+
+    def permit(self, host: str) -> None:
+        if host and host not in self.allow:
+            self.allow.append(host)
+
+    def check_url(self, url: str) -> Block | None:
+        try:
+            if urlparse(url).scheme not in ("http", "https"):
+                return None                             # SafeUrls decides about other schemes
+        except ValueError:
+            return None
+        host = hostname(url).rstrip(".")
+        if not host or any(_matches(host, a) for a in self.allow):
+            return None
+        if host not in self._seen:
+            self._seen[host] = is_local_host(host)
+        if not self._seen[host]:
+            return None
+        return Block(f"{host} is on this computer or a private network; the person running this can allow it "
+                     "(--allow-local, or by naming the address in the task)")
 
 
 class AllowedDomains(Guardrail):

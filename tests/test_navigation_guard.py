@@ -76,7 +76,8 @@ def test_a_blocked_domain_is_stopped_the_same_way(trap_site, tmp_path):
     with Browser() as b:
         b.goto(url)
         llm = ScriptedLLM([("click", {"ref": ref_of(b.snapshot().text, "Live price")}), DONE])
-        res = BrowseAgent("t", llm=llm, browser=b, home=tmp_path, guardrails=[BlockedDomains(["localhost"])]).run()
+        res = BrowseAgent("t", llm=llm, browser=b, home=tmp_path, allow_local=True,
+                          guardrails=[BlockedDomains(["localhost"])]).run()
     assert traps(hits) == []
     assert "Blocked by guardrail BlockedDomains" in res.history[0].result
 
@@ -86,5 +87,5 @@ def test_without_a_site_guardrail_the_click_goes_through(trap_site, tmp_path):
     with Browser() as b:
         b.goto(url)
         llm = ScriptedLLM([("click", {"ref": ref_of(b.snapshot().text, "Live price")}), DONE])
-        BrowseAgent("t", llm=llm, browser=b, home=tmp_path).run()
+        BrowseAgent("t", llm=llm, browser=b, home=tmp_path, allow_local=True).run()
     assert traps(hits) == ["/trap?from=link"]                       # nothing was restricted, so nothing is interfered with

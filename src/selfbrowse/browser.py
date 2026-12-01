@@ -458,6 +458,13 @@ class Snapshot:
     title: str = ""
 
 
+def _main_frame(request: Any) -> bool:
+    try:
+        return request.frame.parent_frame is None
+    except Exception:
+        return True                                        # a new tab's first request has no frame yet
+
+
 class Browser:
     """
     Args:
@@ -639,7 +646,8 @@ class Browser:
         try:
             req = route.request
             if self._nav_check and req.is_navigation_request() and (hit := self._nav_check(req.url)):
-                self._refused.append((hit[0], hit[1], req.url))
+                if _main_frame(req):                       # a refused frame inside a page is not the agent's action
+                    self._refused.append((hit[0], hit[1], req.url))
                 route.abort("blockedbyclient")
                 return
         except Exception:
