@@ -152,7 +152,9 @@ def hosts_in_text(text: str) -> list[str]:
     """The hosts written in a task: ``localhost:3000``, ``http://192.168.1.10/admin``, ``intranet.example.com``."""
     found = []
     for word in str(text).split():
-        word = word.strip("\"'`(){}<>,;!?*_").rstrip(".:")
+        word = word.strip("\"'`(){}<>,;!?*_.").rstrip(":")
+        if not re.match(r"\[[0-9a-fA-F]*:", word):          # keep the brackets of [::1], drop any others
+            word = word.strip("[]().").rstrip(":")
         if "://" not in word and "@" in word:
             continue                                    # an email address names no site
         try:

@@ -35,6 +35,6 @@ Things to know:
 
 - **Guardrails apply.** Use `--allow-domain`, `--block-domain`, `--block-risky`, `--redact-pii`, `--redact-presidio` (with `--presidio-entities` and `--presidio-model`), `--watch-injection`, `--allow-local`, `--max-tokens` and `--max-seconds`. There is nobody to ask in a terminal, so a risky click is refused, not confirmed; your client's own tool-approval prompt is a second check.
 - **No terminal hand-off.** Stdout carries the protocol. When a CAPTCHA or login needs a person, the tool result says so; start the server with `--headed` so there is a window to finish it in.
-- **Secrets:** set `SELFBROWSE_SECRET_<name>` in the server's environment; the assistant writes `<secret:name>` and never sees the value.
+- **Secrets:** set `SELFBROWSE_SECRET_<name>` in the server's environment; the assistant writes `<secret:name>` and never sees the value. Say which site each one belongs to with `--secret-site NAME=example.com`. Without that, `browser_type` types a secret only with `--allow-domain`, and `browse` only on a site its task names or one on the allow list. A task here is written by the calling assistant, so tie anything that matters.
 - **One browser per server.** Task mode and step mode share it, so a `browse` run starts from the page your step tools left open.
 - Only `mcp` 2.x was tested. Selfbrowse also tries the 1.x import, but that path is untested.

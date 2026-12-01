@@ -25,18 +25,53 @@ _SITE_HOST = re.compile(r"(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}
 
 
 def normalize_site(value: str) -> str:
-    """``https://www.Shop.example/login`` -> ``shop.example``. Empty when it is not a website address."""
+    """``https://www.Shop.example/login`` -> ``shop.example``. Empty when it is not a website address.
+    ``*`` stays ``*``: any site, said on purpose."""
     v = str(value).strip().lower()
     if not v:
         return ""
-    host = (urlparse(v if "://" in v else "//" + v).hostname or "").removeprefix("www.")
+    if v == "*":
+        return v
+    try:
+        host = (urlparse(v if "://" in v else "//" + v).hostname or "").removeprefix("www.")
+    except ValueError:
+        return ""
     return host if _SITE_HOST.fullmatch(host) else ""
 
 
 def site_allows(site: str, url: str) -> bool:
-    """Is ``url`` on ``site`` or one of its subdomains? (``www.`` and ports do not matter.)"""
+    """Is ``url`` on ``site`` or one of its subdomains? (``www.`` and ports do not matter.) ``*`` is any site."""
+    if site == "*":
+        return True
     host = _host(url)
     return bool(site) and (host == site or host.endswith("." + site))
+
+
+def sites_in_text(text: str) -> list[str]:
+    """The websites written in a task: ``example.com``, ``https://shop.example/login``, ``localhost:3000``.
+    An email address is not one: ``me@gmail.com`` does not name gmail.com."""
+    return list(dict.fromkeys(site for host in hosts_in_text(text) if (site := normalize_site(host)) not in ("", "*")))
+
+
+def secrets_refused(text: str, url: str, sites: dict[str, str], known: "set[str] | dict[str, str]",
+                    named: "list[str] | None", guards: Guards) -> "list[tuple[str, str]]":
+    """The secrets in ``text`` that must not be typed on the page at ``url``, as ``(name, why)``.
+
+    A secret tied to a site (``sites``) is typed only there. When ``named`` is a list, a secret with no site is typed
+    only on one of those sites or on a site of an ``AllowedDomains`` guardrail; ``None`` lets it be typed anywhere."""
+    allowed = [g for g in guards.items if isinstance(g, AllowedDomains)]
+    refused = []
+    for name in dict.fromkeys(_SECRET_RE.findall(text)):
+        if name in sites:
+            if not site_allows(sites[name], url):
+                refused.append((name, f"is saved for {sites[name]}"))
+        elif name in known and named is not None:
+            listed = bool(allowed) and bool(_host(url)) and all(g.check_url(url) is None for g in allowed)
+            if not listed and not any(site_allows(s, url) for s in named):
+                refused.append((name, "is not tied to a site, and the task does not name this one"))
+    return refused
+
+
 _NOT_LEARNED = ("Error:", "Blocked", "The person declined")
 _DISMISS_RE = re.compile(r"\b(accept|agree|allow|close|dismiss|got it|no thanks|not now|reject|decline|ok|okay|continue)\b", re.I)
 _NUDGE = "Reply with exactly one tool call (tools: {tools}). To finish, call done with your answer."
@@ -90,6 +125,9 @@ class BrowseAgent:
             or its subdomains; anywhere else the agent is told no and nothing is typed. ``find_saved_detail`` offers
             only the secrets for the current page's site, plus those with no site. A secret not listed here can be
             typed anywhere, as before.
+        secrets_on_task_sites_only: a secret with no entry in ``sensitive_sites`` is typed only on a site the task
+            names, or on a site of an ``AllowedDomains`` guardrail. Off by default here; the command line and the MCP
+            server turn it on. ``sensitive_sites={"NAME": "*"}`` lets one secret be typed anywhere.
         review_payload: stop and review the exact request before each model call. ``"always"``: every call stops.
             ``"when_flagged"`` (or ``True``): only when something looks personal (emails, phones, SSNs, cards, your
             ``sensitive`` values, and names too if Presidio is installed). Off by default. See :mod:`selfbrowse.review`.
@@ -125,6 +163,7 @@ class BrowseAgent:
         sensitive: dict[str, str] | None = None,
         sensitive_hints: dict[str, str] | None = None,
         sensitive_sites: dict[str, str] | None = None,
+        secrets_on_task_sites_only: bool = False,
         review_payload: "str | bool | None" = None,
         on_review: "Callable[[Any], Any] | None" = None,
         restore_answer: bool = True,
@@ -170,6 +209,7 @@ class BrowseAgent:
         self._on_review = on_review
         self.hints = {k: str(v)[:120] for k, v in (sensitive_hints or {}).items() if k in self.sensitive}
         self.sites = {k: site for k, v in (sensitive_sites or {}).items() if k in self.sensitive and (site := normalize_site(v))}
+        self._named_sites = sites_in_text(task) if secrets_on_task_sites_only else None
         self.restore_answer = restore_answer
         self.on_step = on_step
         self._notes_shown = False
@@ -828,8 +868,8 @@ class BrowseAgent:
         return "\n".join(f"<secret:{n}> is {d}" for sc, n, d in sorted(scored)[:6] if sc == best)
 
     def _wrong_site(self, text: str, url: str) -> "list[tuple[str, str]]":
-        """Secrets in ``text`` that are saved for a site other than the page at ``url``."""
-        return [(n, self.sites[n]) for n in dict.fromkeys(_SECRET_RE.findall(text)) if n in self.sites and not site_allows(self.sites[n], url)]
+        """Secrets in ``text`` that must not be typed on the page at ``url``, as ``(name, why)``."""
+        return secrets_refused(text, url, self.sites, self.sensitive, self._named_sites, self.guards)
 
     def _substitute_secrets(self, text: str) -> str:
         def sub(m: re.Match) -> str:
@@ -850,8 +890,8 @@ class BrowseAgent:
                 if wrong := self._wrong_site(str(a["text"]), b.url):
                     names = ", ".join(f"<secret:{n}>" for n, _ in wrong)
                     self._trace("guardrail", guardrail="SecretSite", decision="block",
-                                reason=f"{', '.join(n for n, _ in wrong)} is saved for {wrong[0][1]}, page is on {_host(b.url) or b.url}")
-                    return (f"Blocked: {names} is saved for {wrong[0][1]}, but this page is on {_host(b.url) or 'another site'}, so it is "
+                                reason=f"{', '.join(n for n, _ in wrong)} {wrong[0][1]}, page is on {_host(b.url) or b.url}")
+                    return (f"Blocked: {names} {wrong[0][1]}, and this page is on {_host(b.url) or 'another site'}, so it is "
                             "not typed here. Do not look for another way to type it. If the person should decide, use ask_human."), False
                 try:
                     text = self._substitute_secrets(str(a["text"]))

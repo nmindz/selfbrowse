@@ -74,6 +74,9 @@ def main(argv: list[str] | None = None) -> int:
     p.add_argument("--secret", action="append", default=[], metavar="NAME",
                    help="make a secret available as <secret:NAME>; value comes from $SELFBROWSE_SECRET_NAME, "
                         "or is asked for without echo (repeatable)")
+    p.add_argument("--secret-site", action="append", default=[], metavar="NAME=DOMAIN",
+                   help="type secret NAME only on DOMAIN and its subdomains ('*' for any site). Without it, a secret is "
+                        "typed only on a site named in the task or given with --allow-domain")
     p.add_argument("--permissions", default="", metavar="LIST",
                    help="grant browser permissions to every site, comma-separated, e.g. notifications,geolocation "
                         "(default: none)")
@@ -122,6 +125,7 @@ def main(argv: list[str] | None = None) -> int:
         p.error("give a task, e.g. selfbrowse \"open example.com and tell me the heading\"")
 
     secrets = _load_secrets(args.secret, p)
+    secret_sites = _secret_sites(args.secret_site, secrets, p)
 
     from selfbrowse.agent import BrowseAgent
     from selfbrowse.browser import Browser, BrowserError
@@ -144,6 +148,12 @@ def main(argv: list[str] | None = None) -> int:
         print(f"error: {exc}", file=sys.stderr)
         return 2
 
+    from selfbrowse.agent import sites_in_text
+    nowhere = [n for n in secrets if n not in secret_sites]
+    if nowhere and not args.allow_domain and not sites_in_text(" ".join(args.task)) and not args.quiet:
+        print(f"note: no site is given for secret(s) {', '.join(nowhere)}, so they will not be typed. Name the site in the "
+              f"task, or add --secret-site {nowhere[0]}=example.com", file=sys.stderr)
+
     def show(step) -> None:
         if not args.quiet and not args.json:
             tag = (" (learned: replayed from saved flow, no model call)" if step.from_cache
@@ -165,7 +175,7 @@ def main(argv: list[str] | None = None) -> int:
                           **remote)
         agent = BrowseAgent(" ".join(args.task), llm=args.model, browser=browser, max_steps=args.max_steps,
                       learn=not args.no_learn, save_flow=args.save_flow, handoff=False if args.no_handoff else "auto", vision=args.vision, screenshots=args.screenshots, page_text=args.page_text, max_output_tokens=args.max_output_tokens, home=home,
-                      on_step=show, guardrails=guards, allow_local=args.allow_local, sensitive=secrets, files=args.file, trace=args.trace, show_prompts=args.show_prompts,
+                      on_step=show, guardrails=guards, allow_local=args.allow_local, sensitive=secrets, sensitive_sites=secret_sites, secrets_on_task_sites_only=True, files=args.file, trace=args.trace, show_prompts=args.show_prompts,
                       trace_content=not args.trace_hashes, otel=args.otel, otel_content=args.otel_content,
                       review_payload=(args.review_payload or "").replace("-", "_") or None)
         started = time.perf_counter()
@@ -240,6 +250,8 @@ def _flow_command(args: argparse.Namespace, parser: argparse.ArgumentParser, exp
         return 0
 
     given: dict[str, str] = {}
+    if args.secret_site:
+        parser.error("--secret-site is for a task; a saved flow already stays on the sites it was recorded on")
     for item in args.param:
         name, eq, value = item.partition("=")
         if not eq:
@@ -337,6 +349,24 @@ def _load_secrets(names: list[str], parser: argparse.ArgumentParser) -> dict[str
         import getpass
         secrets[name] = getpass.getpass(f"Value for secret '{name}' (not shown): ")
     return secrets
+
+
+def _secret_sites(items: list[str], secrets: dict[str, str], parser: argparse.ArgumentParser) -> dict[str, str]:
+    """``--secret-site NAME=DOMAIN`` entries. A mistake stops the run: a silently ignored one would leave a secret loose."""
+    from selfbrowse.agent import normalize_site
+
+    sites: dict[str, str] = {}
+    for item in items:
+        name, _, value = item.partition("=")
+        site = normalize_site(value)
+        if not site:
+            parser.error(f"--secret-site {item!r}: use NAME=DOMAIN, for example pw=example.com")
+        if name not in secrets:
+            parser.error(f"--secret-site {item!r}: there is no secret called {name!r}")
+        if sites.get(name, site) != site:
+            parser.error(f"--secret-site: {name!r} is given two sites; a secret belongs to one")
+        sites[name] = site
+    return sites
 
 
 def _trace_command(rest: list[str], directory: Path, full: bool, parser: argparse.ArgumentParser) -> int:

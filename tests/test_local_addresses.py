@@ -45,6 +45,7 @@ def test_public_addresses_and_unknown_names_are_left_alone(monkeypatch):
 def test_the_hosts_a_task_names():
     task = "Test localhost:3000, http://192.168.1.10/admin and [::1]:8080 (mail me@corp.example)."
     assert gr.hosts_in_text(task) == ["localhost", "192.168.1.10", "::1"]
+    assert gr.hosts_in_text("Run it (localhost:3000). Then [127.0.0.1].") == ["localhost", "127.0.0.1"]
 
 
 def test_the_guard_and_what_it_allows():

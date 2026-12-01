@@ -64,6 +64,7 @@ class ServerConfig:
     page_text: int = 0
     modes: tuple[str, ...] = ("task", "step")
     secrets: dict[str, str] = field(default_factory=dict)
+    secret_sites: dict[str, str] = field(default_factory=dict)    # NAME -> the only site it may be typed on
     files: list[str] = field(default_factory=list)          # local files browser_upload may attach (none: no such tool)
     restore: bool = True
     presidio: bool = False
@@ -223,7 +224,7 @@ class BrowserSession:
         c = self.cfg
         agent = BrowseAgent(
             task, llm=c.llm or c.model, browser=self.browser, max_steps=max_steps, learn=c.learn,
-            sensitive=c.secrets, handoff=False, guardrails=c.guards(with_budget=True)[1:], allow_local=c.allow_local,
+            sensitive=c.secrets, sensitive_sites=c.secret_sites, secrets_on_task_sites_only=True, handoff=False, guardrails=c.guards(with_budget=True)[1:], allow_local=c.allow_local,
             files=c.files, page_text=c.page_text, home=c.home, restore_answer=False)   # the answer goes to the caller's model
         res = agent.run()
         u = res.usage
@@ -284,6 +285,12 @@ def create_server(cfg: ServerConfig | None = None, *, browser: Any = None) -> An
             Use <secret:NAME> for secrets stored on the server, and a placeholder such as <EMAIL_1> exactly as the
             page showed it (when the server masks personal data) to have the real value filled in."""
             def do(b: Any) -> str:
+                from selfbrowse.agent import secrets_refused       # no task here: only a tie or --allow-domain counts
+                if wrong := secrets_refused(text, b.url, cfg.secret_sites, cfg.secrets, [], session.guards):
+                    name, why = wrong[0]
+                    why = why.replace(", and the task does not name this one", "")
+                    raise RuntimeError(f"<secret:{name}> {why}, so it is not typed here. The person running this server "
+                                       "can allow it with --secret-site or --allow-domain.")
                 try:
                     real = session.substitute_secrets(text)
                 except KeyError as exc:
@@ -405,6 +412,9 @@ def parse_args(argv: list[str] | None = None) -> ServerConfig:
     g.add_argument("--watch-injection", action="store_true", help="warn on instruction-like page text and block risky actions after it")
     g.add_argument("--max-tokens", type=int, metavar="N", help="stop a `browse` run past N tokens")
     g.add_argument("--max-seconds", type=float, metavar="S", help="stop a `browse` run past S seconds")
+    g.add_argument("--secret-site", action="append", default=[], metavar="NAME=DOMAIN",
+                   help="type secret NAME only on DOMAIN and its subdomains ('*' for any site). Without it, browser_type "
+                        "needs --allow-domain, and `browse` needs the task to name the site or --allow-domain")
     p.add_argument("--version", action="version", version=f"selfbrowse-mcp {__version__}")
     a = p.parse_args(argv)
     modes = tuple(m.strip() for m in a.modes.split(",") if m.strip())
@@ -413,7 +423,10 @@ def parse_args(argv: list[str] | None = None) -> ServerConfig:
         p.error("--modes must be task, step or task,step")
     prefix = "SELFBROWSE_SECRET_"
     secrets = {k[len(prefix):]: v for k, v in os.environ.items() if k.startswith(prefix) and len(k) > len(prefix)}
+    from selfbrowse.cli import _secret_sites
+    secret_sites = _secret_sites(a.secret_site, secrets, p)
     return ServerConfig(
+        secret_sites=secret_sites,
         model=a.model, headed=a.headed, channel=a.channel, profile=a.profile, stealth=a.stealth,
         cdp_url=a.cdp_url, cdp_headers=a.cdp_header, cloud=a.cloud, cloud_region=a.cloud_region, cloud_browser=a.cloud_browser,
         allow_domains=a.allow_domain, block_domains=a.block_domain, block_risky=a.block_risky,
