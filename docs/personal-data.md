@@ -1,6 +1,6 @@
 # Keeping personal data from the model
 
-Two layers: a fast pattern-based one built in, and an optional name-aware one using Microsoft Presidio. Both hide values behind placeholders the agent can still use.
+Two layers: a fast pattern-based one built in, and an optional name-aware one using Microsoft Presidio. Both hide values behind placeholders the agent can still use. This is one part of [Safe browsing](safe-browsing.md), which lists what else is protected and what is not.
 
 ## Placeholders and getting the values back
 

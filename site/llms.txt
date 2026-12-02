@@ -1,6 +1,6 @@
 # Selfbrowse
 
-> Selfbrowse is an open-source Python browser agent for LLMs. It gives the model a short numbered list of page elements instead of the DOM or screenshots, so runs use fewer tokens, with built-in personal-data redaction, guardrails, tracing and flows that replay without a model. It is a Python library, a command line tool and an MCP server, MIT licensed, installed with `pip install selfbrowse`.
+> Selfbrowse is an open-source Python browser agent for LLMs, built for safe browsing. The model picks from a fixed set of tools and never runs code it writes, passwords and personal data stay out of the prompt, and local and private addresses are blocked. It gives the model a short numbered list of page elements instead of the DOM or screenshots, with guardrails, tracing and flows that replay without a model. It is a Python library, a command line tool and an MCP server, MIT licensed, installed with `pip install selfbrowse`.
 
 Use it when you need an LLM to drive a real browser: fill forms, search sites, read pages, compare prices. It works with Claude, OpenAI, Gemini, Groq, DeepSeek, Together, OpenRouter and local Ollama models, or your own model class. It is built on Playwright, with an optional Patchright stealth mode and remote browsers over CDP.
 
@@ -14,6 +14,7 @@ selfbrowse "Open news.ycombinator.com and tell me the title of the top story."
 ## Docs
 
 - [Get started](https://selfbrowse.ai/docs/getting-started/): install, first run, Python API
+- [Safe browsing](https://selfbrowse.ai/docs/safe-browsing/): what is protected, what is on by default, what is not covered
 - [Features](https://selfbrowse.ai/docs/features/): what Selfbrowse does and why
 - [Command line reference](https://selfbrowse.ai/docs/cli/): every option
 - [What the agent can do](https://selfbrowse.ai/docs/tools/): the tools the model can call

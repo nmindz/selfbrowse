@@ -46,6 +46,16 @@ If you cannot see the output, save it to a file and open that:
 selfbrowse "your task" > result.txt 2>&1
 ```
 
+## Safer by choice
+
+A few protections are always on, such as web addresses only and no local or private addresses. The rest are one flag each. For a site you are signed in to:
+
+```bash
+selfbrowse --headed --allow-domain example.com --redact-pii --confirm-risky "..."
+```
+
+See [Safe browsing](safe-browsing.md) for what each flag does and what none of them covers.
+
 ## Python
 
 ```python

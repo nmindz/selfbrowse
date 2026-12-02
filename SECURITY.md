@@ -18,6 +18,7 @@ Fixes go into the latest release on [PyPI](https://pypi.org/project/selfbrowse/)
 
 - A secret or masked personal value reaching the model, a trace, a log or a saved flow.
 - A secret typed on a site it is not tied to.
+- A way to make the agent open a local or private address, or a cloud metadata address, that it should have refused (the documented redirect and rebinding limits are known).
 - A way past a guardrail, such as reaching a site outside the allowed list or a risky action without confirmation.
 - Page content that makes Selfbrowse itself run code or read local files.
 - Problems in the desktop app or the MCP server that expose data or control to another program or website.

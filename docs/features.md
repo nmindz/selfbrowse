@@ -1,6 +1,6 @@
 # Features
 
-Each feature below is off unless you ask for it, apart from the core reading and learning.
+The safety features are summarised in [Safe browsing](safe-browsing.md), which also says which are on by default. Apart from those and the core reading and learning, each feature below is off unless you ask for it.
 
 ## Doing the task
 
@@ -17,12 +17,14 @@ Each feature below is off unless you ask for it, apart from the core reading and
 
 | Feature | What it does | Details |
 |---|---|---|
+| Fixed tools | The model names one tool and its arguments; nothing it writes is run | [Safe browsing](safe-browsing.md) |
+| Local and private addresses blocked | `localhost`, `192.168.x.x`, cloud metadata and similar addresses are refused unless you allow them with `--allow-local` or name them in the task | [Guardrails](guardrails.md#local-and-private-addresses) |
 | Domain limits | `--allow-domain` and `--block-domain` keep a run on the sites you chose | [Guardrails](guardrails.md) |
 | Risky-click approval | Asks before buy, pay, delete, send and sign-out clicks; blocks them when nobody can answer | [Guardrails](guardrails.md) |
 | Injection watch | Flags page text that tries to give the agent orders | [Guardrails](guardrails.md) |
 | Budgets | Stops a run past a token or time limit | [Guardrails](guardrails.md) |
 | Personal data hidden from the model | Emails, phones, cards and (with Presidio) names become `<EMAIL_1>`-style placeholders; the real value is typed back on the same site | [Personal data](personal-data.md) |
-| Secrets | Passwords are given by name and filled in at the keyboard; the model never sees them | [Passwords and secrets](secrets.md) |
+| Secrets | Passwords are given by name and filled in at the keyboard on the site you tie them to (`--secret-site`); the model never sees them | [Passwords and secrets](secrets.md) |
 
 ## Seeing what happened
 
