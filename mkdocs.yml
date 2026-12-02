@@ -48,6 +48,7 @@ nav:
       - Pop-ups and permissions: popups-permissions.md
       - Flows, replay with no model: flows.md
   - Safety and privacy:
+      - Safe browsing: safe-browsing.md
       - Guardrails: guardrails.md
       - Personal data: personal-data.md
       - Passwords and secrets: secrets.md

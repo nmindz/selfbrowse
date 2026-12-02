@@ -5,7 +5,7 @@
   </picture>
 </p>
 
-<h3 align="center">The browser agent that tells the model less.</h3>
+<h3 align="center">The browser agent built for safe browsing.</h3>
 
 <p align="center">
   <a href="https://selfbrowse.ai/">selfbrowse.ai</a> ·
@@ -20,9 +20,9 @@
   <a href="https://github.com/rinshadkk/selfbrowse/blob/main/LICENSE"><img src="https://img.shields.io/badge/license-MIT-blue" alt="MIT license"></a>
 </p>
 
-Selfbrowse is an open-source Python browser agent for LLMs. It gives the model a short numbered list of page elements instead of the DOM or screenshots, so runs use fewer tokens, with built-in personal-data redaction, guardrails, tracing and flows that replay without a model. You describe a task in plain language and it drives a real browser to do it. It works as a Python library, a command line tool and an MCP server, with Claude, OpenAI, Gemini, Groq, Ollama and OpenRouter models.
+Selfbrowse is an open-source Python browser agent for LLMs, built for safe browsing. The model picks from a fixed set of tools and never runs code it writes. Your passwords and personal data stay out of the prompt, local and private addresses are off limits, and you can hold a run to the sites you name. You describe a task in plain language and it drives a real browser to do it. It works as a Python library, a command line tool and an MCP server, with Claude, OpenAI, Gemini, Groq, Ollama and OpenRouter models, and a local model keeps page text on your machine.
 
-Most browser agents hand the model everything: a screenshot or a large slice of the page, your data as it appears on screen, and every step again each time you repeat a job. Selfbrowse sends less of all three, which makes it cheap enough for a model on your laptop and careful enough for sites you are signed in to.
+Most browser agents give the model a lot of trust: a screenshot or a large slice of the page, your data as it appears on screen, and sometimes the power to run code it wrote. Selfbrowse gives it less of each, which makes it careful enough for sites you are signed in to and cheap enough for a model on your laptop.
 
 ```bash
 pip install selfbrowse && playwright install chromium
@@ -34,9 +34,24 @@ selfbrowse "Open news.ycombinator.com and tell me the title of the top story."
 </p>
 <p align="center"><sub>A real run, not a mock-up: Claude Haiku 5.5 finds the cheapest COK to SFO fare for 4 people on Google Flights in 7 steps. It took about 30 seconds and is shown at 1.3× speed. The prompt and the other runs are under <a href="https://github.com/rinshadkk/selfbrowse/blob/main/docs/benchmarks.md#showcase">Showcase</a> in the docs.</sub></p>
 
-## Less page, less of your data, less repetition
+## Safe browsing, in four parts
 
-**Less page.** The model reads each page as a short numbered list of what a person could click or type into, and answers with a number. No screenshots, no HTML, and only the newest list stays in the conversation.
+**The model never runs code.** It replies with one tool and its arguments, for example `click {"ref": 7}`, and Selfbrowse checks the call and carries it out. The tool set is fixed and has no tool that runs a script, so nothing the model writes is executed on your machine. Some agents, such as browser-use 1.x, let the model write Python that runs locally. That uses fewer tokens, and it is the trade Selfbrowse does not make.
+
+**Your data stays out of the prompt.** Passwords, emails, phone numbers, card numbers and (with Presidio) names reach the model as placeholders such as `<secret:pw>` and `<EMAIL_1>`. The model types the placeholder and Selfbrowse swaps in the real value at the keyboard, on the same site only. On the command line a secret is typed only on the site you tie it to (`--secret-site pw=example.com`) or one your task names. In a check with a local model, the form was filled with the real values in 5 of 5 runs and the model saw them in 0 of 5.
+
+```
+The page shows      Email on file: priya.raman@acme.com
+The model reads     Email on file: <EMAIL_1>
+The model replies   type {"ref": 2, "text": "<EMAIL_1>"}
+The page receives   priya.raman@acme.com
+```
+
+**It stays where you point it.** Only web pages open. Addresses on your computer or a private network, such as `localhost`, `192.168.x.x` and cloud metadata addresses, are blocked, so a page that tells the model to visit your router gets nowhere. `--allow-domain` limits a run to the sites you name, and `--confirm-risky` asks before Buy, Pay, Delete and Send. Everything that is on by default, and everything you turn on, is in [Safe browsing](https://github.com/rinshadkk/selfbrowse/blob/main/docs/safe-browsing.md).
+
+**You can keep it on your machine.** With a local model through Ollama, page text never leaves your computer. With a hosted model, it still sees whatever you do not mask.
+
+Two more things follow from sending less. The model reads each page as a short numbered list of what a person could click or type into, and answers with a number: no screenshots, no HTML, and only the newest list stays in the conversation. A run that worked can be saved as a flow and replayed with no model call and no tokens.
 
 ```
 ['Corner Shop | Lamps' | https://corner-shop.test/lamps]
@@ -50,24 +65,13 @@ selfbrowse "Open news.ycombinator.com and tell me the title of the top story."
 #8 button "Accept"
 ```
 
-The model replies `click {"ref": 7}`. On 13 tasks with Claude Haiku 5.5, the first model call averaged 2,306 tokens with Selfbrowse and 17,703 with browser-use.
-
-**Less of your data.** Passwords, emails, phone numbers, card numbers and (with Presidio) names reach the model as placeholders such as `<secret:pw>` and `<EMAIL_1>`. The model types the placeholder and Selfbrowse swaps in the real value at the keyboard, on the same site only. In a check with a local model, the form was filled with the real values in 5 of 5 runs and the model saw them in 0 of 5.
-
-```
-The page shows      Email on file: priya.raman@acme.com
-The model reads     Email on file: <EMAIL_1>
-The model replies   type {"ref": 2, "text": "<EMAIL_1>"}
-The page receives   priya.raman@acme.com
-```
-
-**Less repetition.** Save a run that worked as a flow, then replay it with no model call and no tokens. Change an input with `--param`. A saved flow cannot yet replay an upload or a drag.
-
 ```bash
 selfbrowse "Find the cheapest flight from COK to SFO" --save-flow fare
 selfbrowse flow show fare
 selfbrowse flow run fare
 ```
+
+Change an input with `--param`. A saved flow cannot yet replay an upload or a drag.
 
 ## How it works
 
@@ -131,20 +135,22 @@ print(result.usage)        # input, output and cache tokens, and the number of m
 
 There are fourteen runnable scripts in [examples/](https://github.com/rinshadkk/selfbrowse/blob/main/examples/README.md). Three of them need no API key.
 
-## Measured against other agents
+## Tokens, against browser-use before and after its code mode
 
-Selfbrowse and browser-use ran the same 13 tasks (a demo shop and real sites) on Claude Haiku 5.5 through the Anthropic API, 2 runs per task, with the same browser and limits. Code judges success (the demo shop's state, or a fact from the site's own API), never the agent's own claim. Tokens are what the model itself reported for every call, input plus output, added up over the run. Measured on 25 November 2026.
+Safety is the reason to pick Selfbrowse; cost is the second question. The same 13 tasks (a demo shop and real sites) ran on Claude Haiku 5.5 through the Anthropic API, 2 runs per task, with the same browser and limits, against two versions of browser-use: 0.13.14, before its code mode, and 1.0.9, where the model writes Python that runs on your machine. Code judges success (the demo shop's state, or a fact from the site's own API), never the agent's own claim. Tokens are what the model itself reported for every call, input plus output, added up over the run.
 
-| Library | Passed | Tokens per task | Input | Output | First model call | Model calls | Seconds per task |
-|---|---|---|---|---|---|---|---|
-| **Selfbrowse** | 26/26 | **19,520** | 18,931 | 589 | **2,306** | 5.3 | **7** |
-| browser-use 0.13.14 | 26/26 | 66,661 | 64,768 | 1,893 | 17,703 | **4.5** | 14 |
+| Library | Passed | Tokens per task | First model call | Model calls | Seconds per task |
+|---|---|---|---|---|---|
+| **Selfbrowse** | 26/26 | 19,520 | **2,306** | 5.3 | **7** |
+| browser-use 0.13.14, before code mode | 26/26 | 66,661 | 17,703 | **4.5** | 14 |
+| browser-use 1.0.9, code mode (judge off) | 26/26 | **14,325** | 3,365 | **3.3** | **7** |
 
 What this does and does not show:
 
-- **Selfbrowse used 3.4 times fewer tokens**, and fewer on all 13 tasks, from 1.3 to 6.6 times. It was also faster on 12 of the 13.
-- **Each Selfbrowse call is small, but it makes more of them** (5.3 against 4.5), which is why the gap in total tokens is smaller than the gap in the first call.
-- **Both passed every run.** This run does not separate them on success.
+- **Against 0.13.14, Selfbrowse used 3.4 times fewer tokens**, and fewer on all 13 tasks, from 1.3 to 6.6 times.
+- **Against 1.0.9, browser-use used about 27% fewer tokens** (14,325 against 19,520) and fewer on 10 of the 13 tasks. Selfbrowse's first call is smaller, but it makes more calls (5.3 against 3.3).
+- **The difference is the code.** In 1.0.9 the model writes code that runs on your machine. Selfbrowse does not do that, and the extra tokens are part of the price.
+- **browser-use 1.0.9 was run separately** from Selfbrowse and 0.13.14, so the comparison with it is looser. Both passed every run.
 - **Tokens are not cost.** Much of the input for both libraries was served from the prompt cache, which is billed at a lower rate.
 - **This is a small sample:** one model, 2 runs per task, one machine. Treat it as a measurement, not a ranking.
 
@@ -154,10 +160,11 @@ The harness, per-run data and versions are in [benchmarks/compare](https://githu
 
 | | What you get | Read more |
 |---|---|---|
+| **Safe browsing** | No model-written code is run, web addresses only, local and private addresses blocked, secrets tied to a site, and what you turn on besides. | [Safe browsing](https://github.com/rinshadkk/selfbrowse/blob/main/docs/safe-browsing.md) |
 | **Models** | Anthropic, OpenAI, Gemini, Groq, DeepSeek, OpenRouter, Together, Ollama and LM Studio by name (`provider:model`). Any gateway that speaks the Anthropic or OpenAI API. Your own model as a small class. | [Models](https://github.com/rinshadkk/selfbrowse/blob/main/docs/models.md) |
-| **Guardrails** | Domain allow and block lists, approval before risky clicks, a watch for prompt injection in page text, token, time and dollar budgets, and your own rules as a small class. | [Guardrails](https://github.com/rinshadkk/selfbrowse/blob/main/docs/guardrails.md) |
+| **Guardrails** | Local and private addresses blocked by default, domain allow and block lists, approval before risky clicks, a watch for prompt injection in page text, token, time and dollar budgets, and your own rules as a small class. | [Guardrails](https://github.com/rinshadkk/selfbrowse/blob/main/docs/guardrails.md) |
 | **Personal data** | `--redact-pii` for emails, phones, SSNs and cards. `--redact-presidio` adds names with Microsoft Presidio, running on your machine. `--review-payload` stops and shows the exact request before each model call, so you can send it, mask it or stop. | [Personal data](https://github.com/rinshadkk/selfbrowse/blob/main/docs/personal-data.md) |
-| **Secrets** | Passwords are given by name and typed at the keyboard. They never appear in prompts, results or traces. | [Passwords and secrets](https://github.com/rinshadkk/selfbrowse/blob/main/docs/secrets.md) |
+| **Secrets** | Passwords are given by name and typed at the keyboard, on the site you tie them to. They never appear in prompts, results or traces. | [Passwords and secrets](https://github.com/rinshadkk/selfbrowse/blob/main/docs/secrets.md) |
 | **Hand-off** | When a CAPTCHA, login or 2-step code appears, the run pauses and you finish that step in the browser window. Selfbrowse does not solve CAPTCHAs. | [CAPTCHAs and hand-off](https://github.com/rinshadkk/selfbrowse/blob/main/docs/captcha-handoff.md) |
 | **Flows** | `--save-flow fare` saves a whole run; `selfbrowse flow run fare --param to=LHR` replays it with no model and no tokens. | [Flows](https://github.com/rinshadkk/selfbrowse/blob/main/docs/flows.md) |
 | **Learning** (experimental) | Per-site notes and click flows, replayed only once trusted. `selfbrowse sites` lists them and `selfbrowse forget <domain>` clears one. | [How learning works](https://github.com/rinshadkk/selfbrowse/blob/main/docs/tools.md#how-learning-works) |
@@ -183,25 +190,26 @@ In task mode the assistant calls `browse(task)` and gets back only the answer. A
 export SELFBROWSE_SECRET_user='me@example.com'
 read -s "SELFBROWSE_SECRET_pw?Password: " && export SELFBROWSE_SECRET_pw     # zsh
 
-selfbrowse --headed --allow-domain example.com --redact-pii \
+selfbrowse --headed --allow-domain example.com --secret-site pw=example.com --redact-pii \
   "Go to example.com/login, sign in with <secret:user> and <secret:pw>, then tell me my latest order number"
 ```
 
-The model is told only the names. `--allow-domain` means the values can be typed on that site and nowhere else, and `--redact-pii` hides what the account page shows back.
+The model is told only the names. `--secret-site` ties the password to that site, `--allow-domain` keeps the whole run there, and `--redact-pii` hides what the account page shows back.
 
 ## Limits
 
-Selfbrowse is early software (0.4). What we know it does not do well yet, or have not checked:
+Selfbrowse is early software (0.5). What we know it does not do well yet, or have not checked:
 
 - **Not supported yet:** closed shadow roots, and vision (`--vision` is a stub, so canvas-only pages cannot be read).
 - **Partly supported:** a saved flow cannot replay an upload or a drag. Drag does not cover sliders, canvas drawing, or drop targets that a library listens for at the page root. Custom dropdowns match visible text only, and choices that need scrolling inside the list are found only once they exist in the page. Uploads use only the files you pass with `--file`.
 - **Learning has no measured saving yet.** In small tests on a demo shop with qwen3.8 and Claude Haiku 5.5, replay rarely triggered and we measured no reliable saving. Research-style tasks learn little.
 - **Hard forms vary.** The same Google Flights prompt took 7 steps in one run and more than 30 in two others.
 - **Guardrails reduce risk; they are not guarantees.** Pattern matching for personal data and injection misses things. A hosted model still sees any page text you do not mask. Only a local model keeps page content on your machine.
-- **Secrets tied to a site are only as strong as the tie.** In the desktop app, a My info form with a Website field types its values only on that site and its subdomains. A form without one still types anywhere, and replaying a saved flow does not check the site yet. The library's `sensitive_sites` is checked at typing time, and `--allow-domain` remains the stricter fence.
+- **Secrets tied to a site are only as strong as the tie.** On the command line a secret is typed only on its own site or one the task names, but the check uses the address of the page in the tab, not frames inside it. In the Python library a secret with no site is still typed anywhere unless you pass `sensitive_sites` or `secrets_on_task_sites_only=True`. In the desktop app, a My info form with a Website field types its values only on that site and its subdomains; a form without one still types anywhere. Replaying a saved flow does not check the site yet.
+- **Blocking local addresses has gaps.** A public address that redirects to a local one lets one request through before the agent is turned back, and a name that changes where it points between the check and the request could slip through. Requests a page makes by itself, such as images and scripts, are the browser's business.
 - **The desktop app is unsigned.** The macOS build is for Apple Silicon only, needs Chrome installed, and macOS asks you to approve it on first open. The optional Presidio download works only after the add-on is published and its checksum is pinned in the app.
 - **Untested against live accounts:** the AgentCore adapter and the Azure and Bedrock model routes are tested with stand-ins.
-- **Benchmarks are small.** See the notes under the table above.
+- **Benchmarks are small, and browser-use 1.0.9 used fewer tokens than Selfbrowse.** See the notes under the table above.
 
 What comes next is in the [roadmap](https://github.com/rinshadkk/selfbrowse/blob/main/ROADMAP.md).
 

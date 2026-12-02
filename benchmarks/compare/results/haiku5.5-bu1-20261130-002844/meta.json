@@ -1,0 +1,16 @@
+{
+  "selfbrowse_commit": "c161828",
+  "selfbrowse_dirty": true,
+  "browser_use": "1.0.9",
+  "ollama": "ollama version is 0.40.18",
+  "model": "claude-haiku-5-5",
+  "model_digest": "n/a (hosted)",
+  "model_settings": "hosted Anthropic model, provider default sampling settings",
+  "anthropic_upstream": "https://api.anthropic.com",
+  "browser": "Playwright Chromium 1208, headless, same binary for both",
+  "vision": "off for both",
+  "date": "2026-11-30 00:28",
+  "max_steps": 30,
+  "timeout_seconds_per_run": 900,
+  "token_counting": "model-reported prompt and completion tokens for every call, summed (calls.jsonl has each one)"
+}

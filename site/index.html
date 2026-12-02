@@ -3,16 +3,16 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Selfbrowse: the browser agent that tells the model less</title>
-<meta name="description" content="Selfbrowse is an open-source Python browser agent for LLMs. It gives the model a short numbered list of page elements instead of the DOM or screenshots, so runs use fewer tokens, with built-in personal-data redaction, guardrails, tracing and flows that replay without a model.">
-<meta property="og:title" content="Selfbrowse: the browser agent that tells the model less">
-<meta property="og:description" content="Less page, less of your data, less repetition. An open-source Python browser agent that runs on local models.">
+<title>Selfbrowse: the browser agent built for safe browsing</title>
+<meta name="description" content="Selfbrowse is an open-source Python browser agent built for safe browsing. The model never runs code it writes, passwords and personal data stay out of the prompt, local and private addresses are off limits, and it can run on a model on your own machine.">
+<meta property="og:title" content="Selfbrowse: the browser agent built for safe browsing">
+<meta property="og:description" content="The model never runs its own code, and your data stays out of the prompt. An open-source Python browser agent that runs on local models.">
 <meta property="og:type" content="website">
 <meta property="og:url" content="https://selfbrowse.ai/">
 <meta property="og:image" content="https://selfbrowse.ai/og.png">
 <meta property="og:image:width" content="1200">
 <meta property="og:image:height" content="630">
-<meta property="og:image:alt" content="Selfbrowse: the browser agent that tells the model less">
+<meta property="og:image:alt" content="Selfbrowse: the browser agent built for safe browsing">
 <meta name="twitter:card" content="summary_large_image">
 <link rel="canonical" href="https://selfbrowse.ai/">
 <meta name="color-scheme" content="light dark">
@@ -119,19 +119,16 @@ p code, li code, dd code { font-size: 0.88em; background: var(--paper-2); paddin
 .btn-tag:hover { box-shadow: 3px 3px 0 var(--ink); transform: translate(-1px, -1px); }
 .hero .after { margin-top: 14px; }
 
-/* hero figure: first model call, drawn to scale */
-.scale { margin: 0; }
-.scale-title { font-weight: 700; margin: 0 0 14px; max-width: none; }
-.scale-cols { display: grid; grid-template-columns: auto auto; gap: 28px; justify-content: start; align-items: start; }
-.units { display: grid; grid-template-columns: repeat(15, 12px); gap: 3px; }
-.units.us { grid-template-columns: repeat(4, 12px); }
-.units i { width: 12px; height: 12px; border-radius: 2px; background: var(--other); }
-.units.us i { background: var(--tag); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--ink) 35%, transparent); }
-.scale.playing .units i { opacity: 0; animation: pop 0.2s forwards; animation-delay: calc(var(--i) * 12ms + 200ms); }
-@keyframes pop { to { opacity: 1; } }
-.scale-n { font: 800 1.9rem/1 var(--sans); letter-spacing: -0.02em; margin: 12px 0 2px; font-variant-numeric: tabular-nums; }
-.scale-who { margin: 0; font-size: 0.95rem; color: var(--ink-2); }
-.scale figcaption { margin-top: 16px; font-size: 0.9rem; color: var(--ink-2); max-width: 46ch; }
+/* hero figure: what the model can and cannot do */
+.guard { margin: 0; display: grid; gap: 10px; }
+.guard-title { font-weight: 700; margin: 0 0 4px; max-width: none; }
+.guard-row { border: 1px solid var(--rule); border-radius: 8px; padding: 12px 14px; display: grid; gap: 4px; background: var(--paper, transparent); }
+.guard-row .says { font-size: 0.85rem; color: var(--ink-2); margin: 0; max-width: none; }
+.guard-row code { font-size: 0.92rem; overflow-wrap: anywhere; }
+.guard-row .result { margin: 0; font-weight: 700; font-size: 0.95rem; max-width: none; }
+.guard-row.ok .result::before { content: "Done: "; color: var(--ink-2); font-weight: 400; }
+.guard-row.no .result::before { content: "Refused: "; color: var(--tag-ink, var(--ink)); }
+.guard figcaption { margin-top: 6px; font-size: 0.9rem; color: var(--ink-2); max-width: 46ch; }
 
 /* the three claims */
 .less { background: var(--band); color: var(--band-ink); }
@@ -240,7 +237,7 @@ thead th { font-size: 0.88rem; font-weight: 700; color: var(--ink-2); border-bot
 .bench tbody th small { display: block; font-weight: 400; color: var(--ink-2); font-size: 0.85rem; }
 .bench td { vertical-align: top; padding-top: 14px; padding-bottom: 14px; }
 .bars { display: grid; gap: 6px; }
-.bar { display: grid; grid-template-columns: 7em minmax(0, 1fr); gap: 10px; align-items: center; font-size: 0.88rem; }
+.bar { display: grid; grid-template-columns: 10.5em minmax(0, 1fr); gap: 10px; align-items: center; font-size: 0.88rem; }
 .bar > span:first-child { color: var(--ink-2); }
 .bar.us > span:first-child { color: var(--ink); font-weight: 700; }
 .bar .track { display: flex; align-items: center; gap: 8px; }
@@ -316,10 +313,6 @@ footer ul { list-style: none; display: flex; gap: 6px 20px; flex-wrap: wrap; mar
   .demo, .notes, .box { grid-template-columns: minmax(0, 1fr); }
   .demo-col + .demo-col { border-left: 0; border-top: 1px solid var(--rule); }
   .swap li { grid-template-columns: minmax(0, 1fr); gap: 4px; }
-  .units { grid-template-columns: repeat(15, 9px); gap: 2px; }
-  .units.us { grid-template-columns: repeat(4, 9px); }
-  .units i { width: 9px; height: 9px; }
-  .scale-cols { gap: 18px; }
   .bench thead { display: none; }
   .bench, .bench tbody, .bench tr, .bench th, .bench td { display: block; width: 100%; }
   .bench tr { border-bottom: 1px solid var(--rule); padding: 12px 0; }
@@ -333,7 +326,6 @@ footer ul { list-style: none; display: flex; gap: 6px 20px; flex-wrap: wrap; mar
 @media (prefers-reduced-motion: reduce) {
   html { scroll-behavior: auto; }
   .el > .tag, .list li { transition: none; }
-  .scale.playing .units i { animation: none; opacity: 1; }
   .btn-tag:hover { transform: none; }
 }
 </style>
@@ -348,14 +340,15 @@ footer ul { list-style: none; display: flex; gap: 6px 20px; flex-wrap: wrap; mar
   <path d="M11 22 V22 a9 9 0 0 1 9 -9 h31 a9 9 0 0 1 9 9 v1 H11 Z" fill="var(--ink)"/>
   <rect x="21" y="31" width="30" height="4" rx="2" fill="var(--ink)"/><rect x="21" y="40" width="24" height="4" rx="2" fill="var(--ink)"/><rect x="21" y="49" width="15" height="4" rx="2" fill="var(--ink)"/>
   <rect x="3" y="5" width="22" height="20" rx="5" fill="#F5D547" stroke="var(--ink)" stroke-width="3.5"/>
-  <path d="M12.2 10.6 L15.6 9 H17.4 V20.5 H14.4 V12.6 L12.2 13.6 Z" fill="#17202B"/>
+  <path d="M10.9 14.4 V12.2 a3.1 3.1 0 0 1 6.2 0 V14.4" fill="none" stroke="#17202B" stroke-width="2" stroke-linecap="round"/><rect x="8.8" y="14" width="10.4" height="7.6" rx="2" fill="#17202B"/>
 </svg>selfbrowse</a>
     <nav aria-label="Sections">
       <a href="#watch">Demo</a>
-      <a href="#page">How it reads</a>
+      <a href="#safe">Safety</a>
       <a href="#data">Privacy</a>
+      <a href="#page">How it reads</a>
       <a href="#repeat">Learning</a>
-      <a href="#measured">Benchmarks</a>
+      <a href="#measured">Tokens</a>
       <a href="#architecture">Architecture</a>
       <a href="#limits">Limits</a>
       <a href="docs/">Docs</a>
@@ -369,8 +362,8 @@ footer ul { list-style: none; display: flex; gap: 6px 20px; flex-wrap: wrap; mar
 <section class="hero" aria-labelledby="hero-title">
   <div class="wrap hero-grid">
     <div>
-      <h1 id="hero-title"><span class="tag" aria-hidden="true">#1</span>The browser agent that tells the model less.</h1>
-      <p class="lede">Selfbrowse is an open-source Python agent that does tasks in a real browser. The model gets a short numbered list in place of the page, placeholders in place of your data, and a run that worked can be replayed with no model. That makes it cheap enough for a model on your laptop.</p>
+      <h1 id="hero-title"><span class="tag" aria-hidden="true">#1</span>The browser agent built for safe browsing.</h1>
+      <p class="lede">Selfbrowse is an open-source Python agent that does tasks in a real browser. The model picks from a fixed set of tools and never runs code it writes. Your passwords and personal data stay out of the prompt, local and private addresses are off limits, and you can hold a run to the sites you name. It also runs on a model on your own laptop.</p>
       <div class="actions">
         <div class="install">
           <code id="install-cmd">pip install selfbrowse</code>
@@ -378,47 +371,38 @@ footer ul { list-style: none; display: flex; gap: 6px 20px; flex-wrap: wrap; mar
         </div>
         <button type="button" class="btn-tag" id="read-toggle" aria-expanded="false" aria-controls="reader">Read this page as the model would</button>
       </div>
-      <p class="after small">Python 3.10+, MIT licence, version 0.4. Works with any model that can call tools.</p>
+      <p class="after small">Python 3.10+, MIT licence, version 0.5. Works with any model that can call tools.</p>
     </div>
 
-    <figure class="scale" id="scale" aria-label="Size of the first model call: browser-use 17,703 tokens, Selfbrowse 2,306 tokens">
-      <p class="scale-title">The first model call, drawn to scale</p>
-      <div class="scale-cols">
-        <div>
-          <div class="units" data-n="177" aria-hidden="true"></div>
-          <p class="scale-n">17,703</p>
-          <p class="scale-who">tokens, browser-use</p>
-        </div>
-        <div>
-          <div class="units us" data-n="23" aria-hidden="true"></div>
-          <p class="scale-n">2,306</p>
-          <p class="scale-who">tokens, Selfbrowse</p>
-        </div>
-      </div>
-      <figcaption>One square is 100 tokens. Averages over 13 tasks with Claude Haiku 5.5, as reported by the model itself for both.</figcaption>
+    <figure class="guard" aria-label="Three things a model asks for, and what Selfbrowse does with each">
+      <p class="guard-title">What the model asks for, and what happens</p>
+      <div class="guard-row ok"><p class="says">The model replies</p><code>click {"ref": 7}</code><p class="result">one of a fixed set of tools</p></div>
+      <div class="guard-row no"><p class="says">A page tells the model to visit</p><code>http://169.254.169.254/</code><p class="result">local and private addresses</p></div>
+      <div class="guard-row ok"><p class="says">The model types</p><code>&lt;secret:pw&gt; on example.com</code><p class="result">the password, on that site only</p></div>
+      <figcaption>Illustrative. The model never sends code to run: it names a tool and its arguments, and Selfbrowse checks each one.</figcaption>
     </figure>
   </div>
 </section>
 
-<section class="less" aria-label="What Selfbrowse sends less of">
+<section class="less" aria-label="Three safety promises">
   <div class="wrap">
     <article>
-      <h2>Less page</h2>
-      <p>The model reads a numbered list of what a person could click or type into, and answers with a number. No screenshots and no HTML.</p>
-      <div class="proof"><b>3.4× fewer tokens</b><span>than browser-use over 13 tasks on Claude Haiku 5.5.</span></div>
-      <a href="#page">See what the model reads</a>
+      <h2>Never runs the model's code</h2>
+      <p>The model chooses from a fixed set of tools, such as click, type and read, and gives their arguments. Nothing it writes is executed on your machine.</p>
+      <div class="proof"><b>0 lines</b><span>of model-written code run. Some agents let the model write and run Python.</span></div>
+      <a href="#safe">See what is on, and what you turn on</a>
     </article>
     <article>
-      <h2>Less of your data</h2>
-      <p>Passwords, emails, card numbers and names reach the model as placeholders. The real value is typed at the keyboard, on the same site only.</p>
+      <h2>Your data stays out of the prompt</h2>
+      <p>Passwords, emails, card numbers and names reach the model as placeholders. The real value is typed at the keyboard, on the right site only.</p>
       <div class="proof"><b>0 of 5 runs</b><span>where the model saw the real values. The form was filled correctly in 5 of 5.</span></div>
       <a href="#data">See how a value is swapped</a>
     </article>
     <article>
-      <h2>Less repetition</h2>
-      <p>Save a run that worked as a flow, then replay it. You can change its inputs each time.</p>
-      <div class="proof"><b>0 model calls</b><span>when a saved flow replays. Uploads and drags cannot be replayed yet.</span></div>
-      <a href="https://github.com/rinshadkk/selfbrowse/blob/main/docs/flows.md">See how flows work</a>
+      <h2>Stays where you point it</h2>
+      <p>Local and private addresses are blocked, risky clicks can need your approval, and you can limit a run to the sites you name.</p>
+      <div class="proof"><b>Local addresses off</b><span>in our probe, every local and cloud-metadata form we tried was refused. One gap is listed under limits.</span></div>
+      <a href="docs/safe-browsing/">Read the safe browsing guide</a>
     </article>
   </div>
 </section>
@@ -433,6 +417,29 @@ footer ul { list-style: none; display: flex; gap: 6px 20px; flex-wrap: wrap; mar
       </video>
       <figcaption id="film-cap">A real run, not a mock-up. Claude Haiku 5.5 searches Google Flights for the cheapest COK to SFO fare for 4 people and prefers a short layover. The browser is on the left and Selfbrowse's own terminal output is on the right. It took 7 steps and about 30 seconds, and is shown at 1.3× speed. The same prompt took more than 30 steps in two other runs, so cost varies on hard forms. See <a href="#limits">what it does not do yet</a>.</figcaption>
     </figure>
+  </div>
+</section>
+
+<section class="block" id="safe" aria-labelledby="safe-title">
+  <div class="wrap">
+    <h2 id="safe-title">What is on, and what you turn on</h2>
+    <p class="lede">Some protections are always on. The rest are one flag each, because the right setting depends on the task. Nothing here is a guarantee: a model can still be persuaded by text on a page, so use the limits on sites you do not control.</p>
+    <table class="bench">
+      <thead><tr><th scope="col">Protection</th><th scope="col">What it does</th><th scope="col">Status</th></tr></thead>
+      <tbody>
+        <tr><th scope="row">Fixed tools</th><td>The model names a tool and its arguments. No model-written code is run.</td><td>Always</td></tr>
+        <tr><th scope="row">Web addresses only</th><td>Blocks <code>file:</code>, <code>chrome:</code>, <code>data:</code> and <code>javascript:</code> pages.</td><td>Always</td></tr>
+        <tr><th scope="row">No local or private addresses</th><td>Refuses <code>localhost</code>, <code>192.168.x.x</code>, <code>10.x.x.x</code>, cloud metadata addresses, <code>.local</code> and <code>.internal</code> names, and names that point to them. An address you type in your own task is allowed; <code>--allow-local</code> allows the rest.</td><td>On by default</td></tr>
+        <tr><th scope="row">Secrets tied to a site</th><td>On the command line a password is typed only on the site you tie it to with <code>--secret-site</code>, or one your task names.</td><td>On by default (command line and MCP)</td></tr>
+        <tr><th scope="row">Placeholders for personal data</th><td>Emails, phones, cards and, with Presidio, names reach the model as placeholders. <code>--redact-pii</code>, <code>--redact-presidio</code></td><td>You turn it on</td></tr>
+        <tr><th scope="row">Allowed sites</th><td>Keeps a run to the sites you list. <code>--allow-domain</code></td><td>You turn it on</td></tr>
+        <tr><th scope="row">Approval for risky clicks</th><td>Asks before Buy, Pay, Delete, Send and sign-out. With nobody to ask, it refuses. <code>--confirm-risky</code></td><td>You turn it on</td></tr>
+        <tr><th scope="row">Injection watch</th><td>Flags page text that tries to give the model orders. <code>--watch-injection</code></td><td>You turn it on</td></tr>
+        <tr><th scope="row">Budgets</th><td>Stops a run past a token, time or dollar limit.</td><td>You turn it on</td></tr>
+        <tr><th scope="row">A local model</th><td>Page text never leaves your machine. <code>-m ollama:qwen3.6</code></td><td>Your choice</td></tr>
+      </tbody>
+    </table>
+    <p class="quiet">The full list, with what each one does not cover, is in the <a href="docs/safe-browsing/">safe browsing guide</a>.</p>
   </div>
 </section>
 
@@ -510,7 +517,7 @@ footer ul { list-style: none; display: flex; gap: 6px 20px; flex-wrap: wrap; mar
       <p class="lede">Hiding a value usually breaks the task, because the model cannot type what it cannot see. Selfbrowse gives it a stable placeholder and fills in the real value itself.</p>
       <ul class="points">
         <li><b>Passwords never enter the prompt.</b> You name a secret, the model writes <code>&lt;secret:pw&gt;</code>, and the value appears only at the keyboard. It is absent from the history and the trace.</li>
-        <li><b>Same site only.</b> A placeholder is refused on any site it was not seen on, so a page cannot trick the model into carrying your email elsewhere.</li>
+        <li><b>Same site only.</b> On the command line a secret is typed only on its own site (<code>--secret-site pw=example.com</code>) or one your task names. A placeholder for personal data is refused on any site it was not seen on, so a page cannot trick the model into carrying your email elsewhere.</li>
         <li><b>Names too, on your machine.</b> <code>--redact-presidio</code> adds Microsoft Presidio for names and more. Nothing is sent to a detection service.</li>
         <li><b>It lowers exposure; it is not proof.</b> A value the detector missed is shown to the model. Pair it with <code>--allow-domain</code>, or use a local model so page text never leaves your machine.</li>
       </ul>
@@ -547,28 +554,29 @@ selfbrowse --no-learn "..."</code></pre>
 
 <section class="block" id="measured" aria-labelledby="measured-title">
   <div class="wrap">
-    <h2 id="measured-title">Measured against browser&#8209;use</h2>
-    <p class="lede">The same 13 tasks, model (Claude Haiku 5.5) and browser for both, behind one proxy that logs every call. Tokens are the model's own counts for each call, input and output added up. Code checks each result, using the demo shop's state or a fact from the site's own API. The agent's own claim of success is never counted.</p>
+    <h2 id="measured-title">Tokens, against browser&#8209;use before and after its code mode</h2>
+    <p class="lede">Safety is the reason to pick Selfbrowse, but cost matters too, so here is the same 13-task suite against two browser-use versions: 0.13.14, before code mode, and 1.0.9, where the model writes Python that runs on your machine. Same model (Claude Haiku 5.5) and browser, behind one proxy that logs every call. Selfbrowse and 0.13.14 ran together; 1.0.9 was run separately. Tokens are the model's own counts, input and output added up. Code checks each result; the agent's own claim of success is never counted.</p>
     <table class="bench">
-      <thead><tr><th scope="col">Model and tasks</th><th scope="col">Tokens per task, average</th><th scope="col">Passed</th><th scope="col">Time per task</th></tr></thead>
+      <thead><tr><th scope="col">Run</th><th scope="col">Tokens per task, average</th><th scope="col">Passed</th><th scope="col">Time per task</th></tr></thead>
       <tbody id="bench-body"></tbody>
     </table>
     <div class="notes">
       <div>
         <h3>What this shows</h3>
         <ul>
-          <li>Selfbrowse used fewer tokens on all 13 tasks, from 1.3 to 6.6 times fewer, and finished 12 of them sooner.</li>
-          <li>Selfbrowse makes more model calls than browser-use (5.3 against 4.5) and sends far less in each one. Its first call is about 2,300 tokens, against about 17,700.</li>
-          <li>Both passed all 26 runs.</li>
+          <li>Against browser-use 0.13.14, Selfbrowse used 3.4 times fewer tokens, and fewer on all 13 tasks.</li>
+          <li>Against browser-use 1.0.9, which writes and runs code, browser-use used about 27% fewer tokens (14,325 against 19,520) and fewer on 10 of the 13 tasks.</li>
+          <li>Selfbrowse's first call is still the smaller one: 2,306 tokens, against 3,365 for 1.0.9 and 17,703 for 0.13.14. It makes more calls (5.3 against 3.3), and each is small.</li>
+          <li>The extra tokens buy a fixed tool set. In 1.0.9 the model's own code runs on your machine, which is the part Selfbrowse deliberately does not do.</li>
         </ul>
       </div>
       <div>
         <h3>What it does not show</h3>
         <ul>
-          <li>One model and two runs per task. This is a small sample, so it is not a ranking.</li>
-          <li>Tokens are not cost. Much of the input for both was served from the prompt cache, which is billed at a lower rate.</li>
-          <li>It does not show which is more reliable. Both ran with learning off, and browser-use with its default settings.</li>
-          <li>The harness and raw results are in <code>benchmarks/compare</code>, so you can rerun it on your own models.</li>
+          <li>One model and two runs per task. This is a small sample, not a ranking. Because 1.0.9 ran separately, the comparison with it is looser.</li>
+          <li>Every library passed all 26 runs.</li>
+          <li>Tokens are not cost. Much of the input was served from the prompt cache, which is billed at a lower rate.</li>
+          <li>browser-use 1.0.9 ran with its judge off. The harness and raw results are in <code>benchmarks/compare</code>, so you can rerun it on your own models.</li>
         </ul>
       </div>
     </div>
@@ -616,6 +624,8 @@ selfbrowse --no-learn "..."</code></pre>
       <li><b>Partly supported:</b> a saved flow cannot replay an upload or a drag. Drag does not cover sliders, canvas drawing or some drop targets. Custom dropdowns match visible text only. Uploads use only the files you pass in.</li>
       <li><b>Hard forms vary.</b> The same Google Flights prompt took 7 steps in one run and more than 30 in two others, so its cost ranged ninefold.</li>
       <li><b>Research-style tasks learn little.</b> Most of their clicks are specific to the question.</li>
+      <li><b>Local-address blocking has gaps.</b> A public address that redirects to a local one lets one request through before the agent is turned back, and a name that changes where it points between the check and the request could slip through. Requests a page makes by itself, such as images and scripts, are the browser's business.</li>
+      <li><b>Secrets are checked against the page in the tab,</b> not frames inside it. A frame from another company on a page of the right site could still be typed into. In the desktop app and the Python library, a secret with no site is still typed anywhere unless you tie it.</li>
       <li><b>Guardrails reduce risk; they are not guarantees.</b> Pattern matching for personal data and injection misses things, and a hosted model still sees any page text you do not mask.</li>
       <li><b>Untested against live accounts:</b> the AgentCore adapter and the Azure and Bedrock model routes are tested with stand-ins.</li>
     </ul>
@@ -641,9 +651,9 @@ playwright install chromium</code></pre>
 <pre><code><span class="c"># a local model through Ollama</span>
 selfbrowse -m ollama:qwen3.6:latest <span class="s">"Open news.ycombinator.com and tell me the top story"</span>
 
-<span class="c"># Claude, staying on one site and asking before risky clicks</span>
+<span class="c"># Claude, staying on one site, hiding personal data and asking before risky clicks</span>
 export ANTHROPIC_API_KEY=your-key-here
-selfbrowse --headed --allow-domain example.com --confirm-risky <span class="s">"..."</span></code></pre>
+selfbrowse --headed --allow-domain example.com --redact-pii --confirm-risky <span class="s">"..."</span></code></pre>
       </div>
       <div>
         <p class="code-cap">Python</p>
@@ -691,40 +701,32 @@ print(result.output, result.usage)</code></pre>
 </aside>
 
 <script>
-// Benchmark rows: average tokens per task as reported by the model (input plus output), from benchmarks/compare/results/haiku5.5-baseline/summary.md
+// Benchmark rows: average tokens per task as reported by the model (input plus output), from benchmarks/compare/results/haiku5.5-baseline and haiku5.5-bu1-20261130-002844 (summary.md in each)
 const BENCH = [
-  { model: "Claude Haiku 5.5", note: "13 tasks, demo shop and real sites, 2 runs each", sb: 19520, bu: 66661, pass: ["26/26", "26/26"], secs: [7, 14] },
+  { title: "Against browser-use 0.13.14", note: "before code mode. Claude Haiku 5.5, 13 tasks, 2 runs each", other: "browser-use 0.13.14", sb: 19520, bu: 66661, pass: ["26/26", "26/26"], secs: [7, 14] },
+  { title: "Against browser-use 1.0.9", note: "code mode, judge off. Claude Haiku 5.5, 13 tasks, 2 runs each", other: "browser-use 1.0.9", sb: 19520, bu: 14325, pass: ["26/26", "26/26"], secs: [7, 7] },
 ];
 (function renderBench() {
   const body = document.getElementById("bench-body");
-  const max = Math.max(...BENCH.map(r => r.bu));
+  const max = Math.max(...BENCH.flatMap(r => [r.sb, r.bu]));
   const fmt = n => n.toLocaleString("en-US");
   const w = v => (100 * v / max).toFixed(1) + "%";
   for (const r of BENCH) {
     const tr = document.createElement("tr");
+    const ratio = r.bu >= r.sb ? `${(r.bu / r.sb).toFixed(1)}× fewer tokens than ${r.other}` : `${r.other} used ${Math.round(100 * (1 - r.bu / r.sb))}% fewer tokens`;
     tr.innerHTML = `
-      <th scope="row">${r.model}<small>${r.note}</small></th>
+      <th scope="row">${r.title}<small>${r.note}</small></th>
       <td>
         <div class="bars">
           <div class="bar us"><span>Selfbrowse</span><span class="track"><i style="--w:${w(r.sb)}"></i><b>${fmt(r.sb)}</b></span></div>
-          <div class="bar"><span>browser-use</span><span class="track"><i style="--w:${w(r.bu)}"></i><b>${fmt(r.bu)}</b></span></div>
+          <div class="bar"><span>${r.other}</span><span class="track"><i style="--w:${w(r.bu)}"></i><b>${fmt(r.bu)}</b></span></div>
         </div>
-        <p class="ratio">${(r.bu / r.sb).toFixed(1)}× fewer tokens</p>
+        <p class="ratio">${ratio}</p>
       </td>
-      <td class="pair" data-label="Passed">${r.pass[0]}<small>browser-use ${r.pass[1]}</small></td>
-      <td class="pair" data-label="Time per task">${r.secs[0]} s<small>browser-use ${r.secs[1]} s</small></td>`;
+      <td class="pair" data-label="Passed">${r.pass[0]}<small>${r.other} ${r.pass[1]}</small></td>
+      <td class="pair" data-label="Time per task">${r.secs[0]} s<small>${r.other} ${r.secs[1]} s</small></td>`;
     body.appendChild(tr);
   }
-})();
-
-// Hero: one square per 100 tokens
-(function scale() {
-  const fig = document.getElementById("scale");
-  fig.querySelectorAll(".units").forEach(box => {
-    const n = +box.dataset.n;
-    for (let i = 0; i < n; i++) { const s = document.createElement("i"); s.style.setProperty("--i", i); box.appendChild(s); }
-  });
-  fig.classList.add("playing");
 })();
 
 // Film: start when it scrolls into view, unless the visitor prefers reduced motion

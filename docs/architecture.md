@@ -49,6 +49,10 @@ Two limits apply. Page text that no guardrail masks is sent as it appears, so a 
 | `cloud.py` | Remote browser adapters (`CloudBrowser`), including Amazon Bedrock AgentCore |
 | `cli.py`, `mcp_server.py` | The two command line entry points |
 
+## Where the safety checks sit
+
+The model only ever returns a tool name and arguments, and `tools.py` validates them. There is no tool that runs code. `SafeUrls` and `PublicOnly` (web addresses only, no local or private addresses) run on every address, whoever asked for it, and the other guardrails act on the page before the model reads it and on the action before the browser runs it. Secrets and placeholders are swapped for real values at the last step, in `browser.py`. See [Safe browsing](safe-browsing.md).
+
 ## Where you can plug in
 
 Each of these is a small interface, so none needs a change to the loop.
