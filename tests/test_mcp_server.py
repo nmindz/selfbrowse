@@ -1,5 +1,6 @@
 """The MCP server, driven through a real MCP client against the fixture pages."""
 import asyncio
+import os
 import sys
 
 import pytest
@@ -38,7 +39,7 @@ def served(site):
 
     def make(cfg=None, **kw):
         browser = Browser()
-        server = create_server(cfg or ServerConfig(**kw), browser=browser)
+        server = create_server(cfg or ServerConfig(allow_local=True, **kw), browser=browser)
         made.append(server)
         return server
 
@@ -108,7 +109,7 @@ def test_guardrails_block_other_sites_and_risky_clicks(served, site):
 
 def test_secrets_are_substituted_but_never_shown(served, site):
     async def go():
-        cfg = ServerConfig(secrets={"pw": "hunter2"}, secret_sites={"pw": "127.0.0.1"})
+        cfg = ServerConfig(secrets={"pw": "hunter2"}, secret_sites={"pw": "127.0.0.1"}, allow_local=True)
         async with Client(served(cfg)) as c:
             await call(c, "browser_goto", url=site("shop.html"))
             snap = text_of(await call(c, "browser_snapshot"))
@@ -121,9 +122,17 @@ def test_secrets_are_substituted_but_never_shown(served, site):
     run(go())
 
 
+def test_local_addresses_are_closed_over_mcp_unless_allowed(served, site):
+    async def go():
+        async with Client(served(ServerConfig())) as c:
+            out = text_of(await call(c, "browser_goto", url=site("shop.html")))
+            assert "Blocked by guardrail PublicOnly" in out and "--allow-local" in out
+    run(go())
+
+
 def test_a_secret_with_no_site_and_no_allow_list_is_not_typed(served, site):
     async def go():
-        async with Client(served(ServerConfig(secrets={"pw": "hunter2"}))) as c:
+        async with Client(served(ServerConfig(secrets={"pw": "hunter2"}, allow_local=True))) as c:
             await call(c, "browser_goto", url=site("shop.html"))
             ref = ref_of(text_of(await call(c, "browser_snapshot")), "Password")
             out = text_of(await call(c, "browser_type", ref=ref, text="<secret:pw>"))
@@ -136,7 +145,7 @@ def test_browse_task_mode_returns_only_the_answer(served, site):
 
     async def go():
         llm.script[0] = ("goto", {"url": site("tabs_new.html")})
-        cfg = ServerConfig(llm=llm, learn=False)
+        cfg = ServerConfig(llm=llm, learn=False, allow_local=True)
         async with Client(served(cfg)) as c:
             return await call(c, "browse", task="Open the details page and tell me the code")
     res = run(go())
@@ -150,7 +159,7 @@ def test_browse_reports_failure_as_a_tool_error(served, site):
     llm = ScriptedLLM([("done", {"success": False, "answer": "could not find it"})] * 2)
 
     async def go():
-        async with Client(served(ServerConfig(llm=llm, learn=False))) as c:
+        async with Client(served(ServerConfig(llm=llm, learn=False, allow_local=True))) as c:
             return await call(c, "browse", task="Find the unicorn")
     res = run(go())
     assert res.is_error and "could not" in text_of(res).lower()
@@ -182,7 +191,8 @@ def test_real_stdio_process_speaks_mcp_and_keeps_stdout_clean(site):
     from mcp import ClientSession
 
     async def go():
-        params = StdioServerParameters(command=sys.executable, args=["-m", "selfbrowse.mcp_server", "--modes", "step"])
+        params = StdioServerParameters(command=sys.executable, env=dict(os.environ),      # the child tests this same code
+                                       args=["-m", "selfbrowse.mcp_server", "--modes", "step", "--allow-local"])
         async with stdio_client(params) as (r, w):
             async with ClientSession(r, w) as s:
                 await s.initialize()
@@ -196,7 +206,7 @@ def test_real_stdio_process_speaks_mcp_and_keeps_stdout_clean(site):
 
 def test_step_mode_reports_dialogs_and_guardrails_veto_risky_accepts(site):
     browser = Browser(dialogs="accept")
-    server = create_server(ServerConfig(block_risky=True), browser=browser)
+    server = create_server(ServerConfig(block_risky=True, allow_local=True), browser=browser)
 
     async def go():
         async with Client(server) as c:

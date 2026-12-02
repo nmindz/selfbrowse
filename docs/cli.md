@@ -26,6 +26,7 @@ selfbrowse trace show <id|latest> [--full]   timeline of a run (--full adds prom
 | `--cdp-header NAME=VALUE` | header for the CDP connection, for provider auth (repeatable) |
 | `--cloud agentcore` | start a session on Amazon Bedrock AgentCore's managed browser (needs `pip install 'selfbrowse[aws]'` and AWS credentials) |
 | `--cloud-region REGION` / `--cloud-browser ID` | AWS region (default `$AWS_REGION`, else `us-east-1`) and browser id (default `aws.browser.v1`) |
+| `--allow-local` | allow addresses on this computer or a private network; see [Local and private addresses](guardrails.md#local-and-private-addresses) |
 | `--secret-site NAME=DOMAIN` | type secret NAME only on DOMAIN and its subdomains; `*` means any site (repeatable). See [Where a secret may be typed](secrets.md#where-a-secret-may-be-typed) |
 | `--permissions LIST` | grant browser permissions to every site, e.g. `notifications,geolocation` (default: none) |
 | `--dialogs auto\|accept\|dismiss` | what to do with JavaScript `alert`/`confirm`/`prompt` (default `auto`) |

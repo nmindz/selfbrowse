@@ -41,7 +41,7 @@ from pathlib import Path
 from typing import Any, Callable
 from urllib.parse import urlparse
 
-from selfbrowse.guardrails import Action, AllowedDomains, Block, ConfirmRisky, Guardrail, Guards, SafeUrls
+from selfbrowse.guardrails import Action, AllowedDomains, Block, ConfirmRisky, Guardrail, Guards, PublicOnly, SafeUrls
 from selfbrowse.handoff import Handler, HandoffRequest
 
 FORMAT_VERSION = 1
@@ -370,7 +370,7 @@ class FlowRunner:
                  secrets: dict[str, str] | None = None, guardrails: list[Any] | None = None,
                  handler: Handler | None = None, on_step: Callable[[int, int, str], None] | None = None,
                  find_attempts: int = 4, llm: Any = None, answer_with_model: bool = False, repair_with_model: bool = False,
-                 repair_max_steps: int = 15, task: str | None = None) -> None:
+                 repair_max_steps: int = 15, task: str | None = None, allow_local: bool = False) -> None:
         self.flow = validate_flow(flow)
         if (answer_with_model or repair_with_model) and llm is None:
             raise FlowError("answer_with_model and repair_with_model need a model: pass llm= (or -m on the command line)")
@@ -393,7 +393,11 @@ class FlowRunner:
         base = [SafeUrls(), ConfirmRisky()]
         if self.flow.get("domains"):
             base.insert(1, AllowedDomains(self.flow["domains"]))
-        self.guards = Guards(base + list(guardrails or []))
+        self.allow_local = allow_local
+        extra = list(guardrails or [])
+        if not allow_local and not any(isinstance(g, PublicOnly) for g in extra):
+            extra.append(PublicOnly(self.flow.get("domains", [])))    # a flow recorded on a local site still runs
+        self.guards = Guards(base + extra)
 
     def _resolve_params(self, given: dict[str, str]) -> dict[str, str]:
         spec = self.flow.get("params", {})
@@ -498,7 +502,7 @@ class FlowRunner:
             agent = BrowseAgent(task, llm=self.llm, browser=self.browser, max_steps=self.repair_max_steps, learn=False,
                                 save_flow=work / "repaired.json", handoff=self.handler if self.handler else False,
                                 guardrails=[g for g in self.guards.items if not isinstance(g, SafeUrls)] + [_HideValues(secrets)],
-                                sensitive=secrets, home=work, on_step=None)
+                                sensitive=secrets, home=work, on_step=None, allow_local=self.allow_local)
             res = agent.run()
             result.repaired_by_model, result.repaired_at, result.repaired_steps = True, n, res.steps
             result.model_calls += res.usage.calls

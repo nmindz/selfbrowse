@@ -113,7 +113,7 @@ def test_a_token_from_another_site_is_refused(site, tmp_path):
         g = RedactPII()
         llm = ScriptedLLM([("read", {}), ("goto", {"url": other}), ("type", {"ref": 1, "text": "<EMAIL_1>"}),
                            ("done", {"answer": "x", "success": False})])
-        res = BrowseAgent("t", llm=llm, browser=b, home=tmp_path, learn=False, guardrails=[g]).run()
+        res = BrowseAgent("t", llm=llm, browser=b, home=tmp_path, learn=False, guardrails=[g], allow_local=True).run()
     typed = next(s for s in res.history if s.tool == "type")
     assert typed.result.startswith("Blocked") and "different site" in typed.result
 
@@ -164,7 +164,7 @@ def test_mcp_task_answer_is_never_restored(site, tmp_path, monkeypatch):
     from selfbrowse import mcp_server
     from selfbrowse.mcp_server import BrowserSession, ServerConfig
     llm = ScriptedLLM([("read", {}), ("done", {"answer": "it is <EMAIL_1>", "success": True})])
-    cfg = ServerConfig(redact_pii=True, home=tmp_path, learn=False)
+    cfg = ServerConfig(redact_pii=True, home=tmp_path, learn=False, allow_local=True)
     cfg.llm = llm
     with Browser() as b:
         b.goto(site("profile.html"))

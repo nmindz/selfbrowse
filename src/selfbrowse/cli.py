@@ -48,6 +48,9 @@ def main(argv: list[str] | None = None) -> int:
     r = p.add_argument_group("guardrails")
     r.add_argument("--allow-domain", action="append", default=[], metavar="DOMAIN", help="only visit these sites (repeatable)")
     r.add_argument("--block-domain", action="append", default=[], metavar="DOMAIN", help="never visit these sites (repeatable)")
+    r.add_argument("--allow-local", action="store_true",
+                   help="let the agent open addresses on this computer or a private network (localhost, 192.168.x.x, ...). "
+                        "Without it, only hosts named in the task or given with --allow-domain")
     r.add_argument("--confirm-risky", action="store_true", help="ask before buy/pay/delete/send/sign-out clicks")
     r.add_argument("--redact-pii", action="store_true", help="mask emails, phones, SSNs, cards in page text sent to the model")
     r.add_argument("--redact-presidio", action="store_true",
@@ -172,7 +175,7 @@ def main(argv: list[str] | None = None) -> int:
                           **remote)
         agent = BrowseAgent(" ".join(args.task), llm=args.model, browser=browser, max_steps=args.max_steps,
                       learn=not args.no_learn, save_flow=args.save_flow, handoff=False if args.no_handoff else "auto", vision=args.vision, screenshots=args.screenshots, page_text=args.page_text, max_output_tokens=args.max_output_tokens, home=home,
-                      on_step=show, guardrails=guards, sensitive=secrets, sensitive_sites=secret_sites, secrets_on_task_sites_only=True, files=args.file, trace=args.trace, show_prompts=args.show_prompts,
+                      on_step=show, guardrails=guards, allow_local=args.allow_local, sensitive=secrets, sensitive_sites=secret_sites, secrets_on_task_sites_only=True, files=args.file, trace=args.trace, show_prompts=args.show_prompts,
                       trace_content=not args.trace_hashes, otel=args.otel, otel_content=args.otel_content,
                       review_payload=(args.review_payload or "").replace("-", "_") or None)
         started = time.perf_counter()
@@ -293,7 +296,7 @@ def _flow_command(args: argparse.Namespace, parser: argparse.ArgumentParser, exp
             runner = fl.FlowRunner(data, browser, params=given, secrets=secrets, guardrails=guards,
                                    handler=terminal_handler if args.headed else None, on_step=show,
                                    llm=llm, answer_with_model=args.answer_with_model, repair_with_model=args.repair_with_model,
-                                   repair_max_steps=args.repair_max_steps, task=args.ask)
+                                   repair_max_steps=args.repair_max_steps, task=args.ask, allow_local=args.allow_local)
             result = runner.run()
         finally:
             browser.close()

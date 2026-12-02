@@ -74,6 +74,7 @@ class ServerConfig:
     dialogs: str = "auto"
     home: str | None = None
     _shared: dict = field(default_factory=dict, repr=False)   # guardrails that are costly to build
+    allow_local: bool = False             # addresses on this computer or a private network
     llm: Any = None                       # a ready-made model object (tests, embedding); wins over ``model``
 
     def guards(self, *, with_budget: bool) -> list[gr.Guardrail]:
@@ -84,7 +85,8 @@ class ServerConfig:
             presidio=self.presidio, presidio_entities=self.presidio_entities, presidio_model=self.presidio_model,
             restore=self.restore)
         guards = [self._shared.setdefault("presidio", g) if isinstance(g, gr.PresidioRedact) else g for g in guards]
-        return [gr.SafeUrls(), *guards]
+        local = [] if self.allow_local else [gr.PublicOnly(self.allow_domains)]
+        return [gr.SafeUrls(), *guards, *local]
 
 
 def b_url(browser: Any) -> str:
@@ -222,7 +224,7 @@ class BrowserSession:
         c = self.cfg
         agent = BrowseAgent(
             task, llm=c.llm or c.model, browser=self.browser, max_steps=max_steps, learn=c.learn,
-            sensitive=c.secrets, sensitive_sites=c.secret_sites, secrets_on_task_sites_only=True, handoff=False, guardrails=c.guards(with_budget=True)[1:],
+            sensitive=c.secrets, sensitive_sites=c.secret_sites, secrets_on_task_sites_only=True, handoff=False, guardrails=c.guards(with_budget=True)[1:], allow_local=c.allow_local,
             files=c.files, page_text=c.page_text, home=c.home, restore_answer=False)   # the answer goes to the caller's model
         res = agent.run()
         u = res.usage
@@ -405,6 +407,8 @@ def parse_args(argv: list[str] | None = None) -> ServerConfig:
     g.add_argument("--no-restore", action="store_true",
                    help="mask for good as [email]. By default the model sees <EMAIL_1> and browser_type fills in the "
                         "real value on the same site; answers are never restored here")
+    g.add_argument("--allow-local", action="store_true",
+                   help="allow addresses on this computer or a private network; otherwise only hosts given with --allow-domain")
     g.add_argument("--watch-injection", action="store_true", help="warn on instruction-like page text and block risky actions after it")
     g.add_argument("--max-tokens", type=int, metavar="N", help="stop a `browse` run past N tokens")
     g.add_argument("--max-seconds", type=float, metavar="S", help="stop a `browse` run past S seconds")
@@ -429,7 +433,7 @@ def parse_args(argv: list[str] | None = None) -> ServerConfig:
         redact_pii=a.redact_pii, watch_injection=a.watch_injection, presidio=a.redact_presidio, restore=not a.no_restore,
         presidio_entities=[x.strip() for x in a.presidio_entities.split(",") if x.strip()], presidio_model=a.presidio_model, max_tokens=a.max_tokens, max_seconds=a.max_seconds,
         max_steps=a.max_steps, learn=not a.no_learn, page_text=a.page_text, modes=modes, secrets=secrets, files=list(a.file),
-        permissions=[x.strip() for x in a.permissions.split(",") if x.strip()], dialogs=a.dialogs,
+        permissions=[x.strip() for x in a.permissions.split(",") if x.strip()], dialogs=a.dialogs, allow_local=a.allow_local,
         home=os.environ.get("SELFBROWSE_HOME"))
 
 
