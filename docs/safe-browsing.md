@@ -24,7 +24,7 @@ Selfbrowse is built so that letting a model drive a browser is as safe as we can
 | Allowed or blocked sites | Keeps a run to the sites you list | `--allow-domain`, `--block-domain` | `AllowedDomains`, `BlockedDomains` | same flags |
 | Approval before risky clicks | Buy, Pay, Delete, Send, sign-out; with nobody to ask, it refuses | `--confirm-risky` | `ConfirmRisky()` | `--block-risky` |
 | Injection watch | Flags page text that gives the model orders | `--watch-injection` | `InjectionWatch()` | `--watch-injection` |
-| Budgets | Stops a run past a token, time or dollar limit | `--max-tokens`, `--max-seconds` | `Budget(...)` | same flags |
+| Budgets | Stops a run past a token, time or dollar limit | `--max-tokens`, `--max-seconds` | `Budget(...)` | same flags; `browse` only |
 | See the exact request | Stops before each model call and shows what would be sent | `--review-payload` | `review_payload=` | n/a |
 
 The desktop app fills saved details (My info) only on the website you give each one, and on any site when you give none.
@@ -43,6 +43,13 @@ selfbrowse --headed \
 
 The model sees only `<secret:user>` and `<secret:pw>`. The password can be typed only on `example.com`. Anything the account page shows back, such as your email address, reaches the model as a placeholder. A click that looks like Buy or Delete waits for you. For the strictest result, add a local model: `-m ollama:qwen3.6`.
 
+## Using Selfbrowse from Claude or another assistant
+
+Run `selfbrowse-mcp` with no flags and only the fixed protections are on. There is no masking, no injection watch and no risky-click blocking until you ask for them. Two choices matter most; both are explained, with ready-made configs, in the [MCP guide](mcp.md):
+
+- **`--modes task`** with a local model keeps the pages away from the assistant, which sees only the answer.
+- **`--modes step`** lets Claude read the pages itself, so page snapshots (masked if you use `--redact-pii`) go to Claude's cloud model. Budgets and learning do not apply in this mode.
+
 ## What none of this covers
 
 - **A persuaded model.** Text on a page can still steer a model toward the wrong tool or arguments, inside the sites you allowed. The injection watch matches known patterns and misses others. Limit the sites and confirm risky actions.
@@ -52,7 +59,7 @@ The model sees only `<secret:user>` and `<secret:pw>`. The password can be typed
 - **Library and desktop defaults.** In Python, a secret with no site is typed anywhere unless you tie it. In the desktop app, a My info entry with no website is typed anywhere.
 - **Saved flows.** Replaying a saved flow does not check the site a secret is typed on yet.
 - **Evidence is not redacted.** `--screenshots` and `--record-video` save what was on screen, including values the model never saw.
-- **Hosted models.** The model provider receives whatever page text you do not mask.
+- **Hosted models.** The model provider receives whatever page text you do not mask. With the MCP server in step mode, that includes the assistant's own provider.
 
 ## Report a problem
 

@@ -72,7 +72,7 @@ Each of these is a small interface, so none needs a change to the loop.
 - **Task mode** (`browse(task)`) runs the whole loop above with the server's own model and returns only the answer. The calling assistant never reads the pages.
 - **Step mode** (`browser_snapshot`, `browser_click` and the other `browser_*` tools) skips the loop. The calling assistant is the model: it reads the numbered list and picks each action. Guardrails still run on every page and every action, and a confirmation is refused because there is no terminal to ask in.
 
-Both modes share one browser. See [MCP server](mcp.md).
+`--modes task`, `step` or `task,step` chooses which of these the assistant gets. Budgets and site learning belong to the loop, so they apply only in task mode. Both modes share one browser. See [MCP server](mcp.md).
 
 ## What is stored on disk
 

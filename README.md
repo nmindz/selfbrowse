@@ -182,7 +182,7 @@ pip install 'selfbrowse[mcp]'
 claude mcp add selfbrowse -- selfbrowse-mcp --model ollama:qwen3.6 --headed
 ```
 
-In task mode the assistant calls `browse(task)` and gets back only the answer. A cheap or local model reads the pages, so they never enter the assistant's context. In step mode the assistant drives the browser itself and reads the numbered list. Config for VS Code and Claude Desktop is in the [MCP guide](https://github.com/rinshadkk/selfbrowse/blob/main/docs/mcp.md).
+In task mode the assistant calls `browse(task)` and gets back only the answer. A cheap or local model reads the pages, so they never enter the assistant's context. In step mode the assistant drives the browser itself and reads the numbered list. `--modes task` offers only `browse`, so the assistant never reads a page; `--modes step` offers only the step tools, so Claude is the only model, and the pages go to Claude's cloud model. The protections (`--redact-pii`, `--block-risky`, `--watch-injection`, `--allow-domain`) are off until you pass them. Ready-made configs for VS Code, Claude Desktop and Claude Code, with six setups, are in the [MCP guide](https://github.com/rinshadkk/selfbrowse/blob/main/docs/mcp.md).
 
 ## Signing in without showing the model your password
 
