@@ -666,6 +666,17 @@ class Browser:
         """Video files recorded so far, one per page (complete once the browser has closed)."""
         return [p for p in self._videos if p]
 
+    def is_alive(self) -> bool:
+        """False before :meth:`start`, and once the person closed the window or the browser process went away."""
+        if self._page is None:
+            return False
+        try:
+            if self._browser is not None and not self._browser.is_connected():
+                return False
+            return bool(self._open_pages())
+        except Exception:
+            return False
+
     def close(self) -> None:
         self._videos = []
         for page in self._open_pages() if self.record_video_dir else []:

@@ -1,0 +1,57 @@
+name: mcpb
+# Builds the Claude Desktop extension (mcpb/) and attaches it to a GitHub release, twice:
+#   selfbrowse-mcp-<version>.mcpb   the versioned file (its URL contains "mcp", as the MCP Registry requires)
+#   selfbrowse-mcp.mcpb             a fixed name, so releases/latest/download/selfbrowse-mcp.mcpb always works
+# The bundle pins selfbrowse to the release's version, so run it only after PyPI has that version.
+on:
+  release:
+    types: [published]
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "Release tag to build for and attach to, e.g. v0.5.0"
+        required: true
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    env:
+      TAG: ${{ github.event.release.tag_name || inputs.tag }}
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: "22" }
+      - name: Set the bundle's version from the tag
+        run: |
+          version="${TAG#v}"
+          python3 - "$version" <<'PY'
+          import json, re, sys, pathlib
+          v = sys.argv[1]
+          m = pathlib.Path("mcpb/manifest.json"); data = json.loads(m.read_text())
+          data["version"] = v
+          m.write_text(json.dumps(data, indent=2, ensure_ascii=False) + "\n")
+          p = pathlib.Path("mcpb/pyproject.toml"); t = p.read_text()
+          t = re.sub(r'^version = ".*"$', f'version = "{v}"', t, flags=re.M)
+          t = re.sub(r'"selfbrowse\[mcp\]==[^"]*"', f'"selfbrowse[mcp]=={v}"', t)
+          p.write_text(t)
+          PY
+          echo "VERSION=$version" >> "$GITHUB_ENV"
+      - name: Wait for the version on PyPI
+        run: |
+          for i in $(seq 1 30); do
+            curl -sf "https://pypi.org/pypi/selfbrowse/$VERSION/json" >/dev/null && exit 0
+            sleep 20
+          done
+          echo "::error::selfbrowse $VERSION is not on PyPI yet"; exit 1
+      - name: Validate and pack
+        run: |
+          npx -y @anthropic-ai/mcpb validate mcpb/manifest.json
+          npx -y @anthropic-ai/mcpb pack mcpb "selfbrowse-mcp-$VERSION.mcpb"
+          cp "selfbrowse-mcp-$VERSION.mcpb" selfbrowse-mcp.mcpb
+          sha256sum selfbrowse-mcp-$VERSION.mcpb | tee -a "$GITHUB_STEP_SUMMARY"
+      - name: Attach to the release
+        run: gh release upload "$TAG" "selfbrowse-mcp-$VERSION.mcpb" selfbrowse-mcp.mcpb --clobber
