@@ -26,10 +26,11 @@ def build_args() -> list[str]:
     if model:
         args += ["--model", model]
     if _on("SB_PRIVATE"):
+        # Start even without a model: exiting here only shows "Couldn't start" in Claude Desktop. The browse
+        # tool itself answers that it needs a model, so the person reads the reason in the chat.
         if not model:
-            print("error: private mode needs a model for the browse tool, "
-                  "for example ollama:qwen3.6. Set one in the extension's settings.", file=sys.stderr)
-            raise SystemExit(2)
+            print("warning: private mode is on but no model is set, so browse will refuse every task. "
+                  "Set a model (for example ollama:qwen3.6) in the extension's settings.", file=sys.stderr)
         args += ["--modes", "task"]
     if _on("SB_PROTECT"):
         args += ["--redact-pii", "--watch-injection", "--block-risky"]
