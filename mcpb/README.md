@@ -22,7 +22,7 @@ Build locally:
 ```
 npm install -g @anthropic-ai/mcpb
 mcpb validate mcpb/manifest.json
-mcpb pack mcpb selfbrowse-mcp-0.5.0.mcpb
+mcpb pack mcpb selfbrowse-mcp-0.5.1.mcpb
 ```
 
 On every published GitHub release, `.github/workflows/mcpb.yml` sets the version from the tag, packs the bundle and attaches it as `selfbrowse-mcp-<version>.mcpb` and `selfbrowse-mcp.mcpb`. The site's download button points at `releases/latest/download/selfbrowse-mcp.mcpb`.
