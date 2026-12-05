@@ -47,23 +47,27 @@ Learned-flow replays obey the same rules and never ask anyone: if a guardrail ob
 
 ## Passport numbers
 
-`--redact-pii` masks a passport number when it follows a passport label. On its own a passport number looks like any order or reference code, so the label is what makes it safe to mask without hiding half the page.
+On its own a passport number looks like any order or reference code, so `--redact-pii` masks one where something says it is a passport number: a passport label before it, or the passport's machine-readable zone. `--pii-kinds all,passport_any` masks every passport-shaped value instead.
 
 | Page text | What the model sees |
 |---|---|
 | `Passport number: N9003156` | `Passport number: <PASSPORT_1>` |
-| `Passport No. AB1234567`, `passport#123456789` | the number becomes `<PASSPORT_1>` |
-| `Passport Number` on one line, `N9003156` on the next | masked |
-| `Numéro de passeport : 18AB12345` (also *pasaporte*, *passaporto*, *Reisepass*) | masked |
+| `Passport Number` on one line, `N9003156` on the next (a PDF in Google Drive's viewer) | masked |
+| `Previous passport no. (if any)` then `J4471820` | masked |
+| A table: `Name \| Nationality \| Passport \| Expiry` then `Arjun Menon \| Indian \| N9003156 \| 21/07/2029` | the number masked, the rest kept |
 | A filled form field: `#3 textbox "Passport number" (value="N9003156")` | `value="<PASSPORT_1>"` |
-| `Reference N9003156`, `Order N9003156 shipped` | unchanged: no passport label |
-| `Passport expiry 2031-05-04`, `PASSPORT REQUIRED` | unchanged: not a passport number |
+| `Numéro de passeport : 18AB12345` (also *pasaporte*, *passaporto*, *Reisepass*) | masked |
+| A passport's machine-readable zone: `P<INDMENON<<ARJUN…` / `N9003156<…` | masked when the check digits are right, with no label needed |
+| `Reference N9003156`, `Order 123456789 shipped` | unchanged by default; masked with `passport_any` |
+| `Passport expiry 2031-05-04`, `PASSPORT REQUIRED`, `Booking AV-2026-048213` | unchanged: not passport-shaped |
 
-- **Formats:** 7 to 9 capital letters and digits with at least one digit (lower case is not matched), which covers the US (`123456789`, `A12345678`), India (`N9003156`, also written `N90 03156`), the UK and most of the EU, Canada, Australia and China.
-- **Label nearby:** up to 12 characters of spaces, colons, `#`, dashes or line breaks may sit between the label and the number, and the label may end in *No.*, *Nr.*, *Number* or *ID*.
-- **Not caught:** a number with no label near it, or a label in a different part of the page (a table header several cells away). For your own passport, a [secret](secrets.md) is the dependable route: `SELFBROWSE_SECRET_PASSPORT=N9003156` and the task says `<secret:PASSPORT>`, so the number is typed at the keyboard and never reaches the model.
-- **Only passports:** `RedactPII(kinds=("passport",))` in Python. The CLI flag turns on all kinds.
-- **Presidio:** its `US_PASSPORT` recognizer is on by default but only scores high enough next to a passport label, and only for US formats. Other countries' recognizers (`IN_PASSPORT`, `UK_PASSPORT` and others) are not loaded by default; register them on your own `AnalyzerEngine` if you need them. The regex above is the more dependable of the two for passports.
+- **Formats:** 7 to 9 capital letters and digits with at least one digit (lower case is not matched), which covers the US (`123456789`, `A12345678`), India (`N9003156`, also written `N90 03156`), the UK and most of the EU, Canada, Australia and China. Values joined to others by a hyphen, `@` or `_` are left alone.
+- **Label window:** after the word *passport* (or *passeport*, *pasaporte*, *passaporto*, *Reisepass*), every passport-shaped value in the next 200 characters is masked. In the page view the window stops where the next element starts (`#12 textbox "Booking reference"`), so a neighbouring field is not caught by the passport field's label.
+- **Machine-readable zone:** the second line of a passport's MRZ (ICAO 9303) is recognised anywhere, and the number is masked only when the check digits for the number, birth date and expiry all match, so a random line of capitals and `<` is left alone.
+- **`passport_any` (opt-in):** masks every 9-digit number and every 7 to 9 character mix of capitals and digits, label or not. Use it when a leak costs more than a lost reference code: it also hides booking references, order numbers and tracking codes of the same shape, which the model then cannot read or report. `--pii-kinds all,passport_any` on the CLI or MCP server; `RedactPII(kinds=RedactPII.ALL + ("passport_any",))` in Python.
+- **Not caught by default:** a number more than 200 characters after its label, or with no label and no MRZ. For your own passport, a [secret](secrets.md) is the dependable route: `SELFBROWSE_SECRET_PASSPORT=N9003156` and the task says `<secret:PASSPORT>`, so the number is typed at the keyboard and never reaches the model.
+- **Choosing kinds:** `--pii-kinds passport` masks only passports, `--pii-kinds email,phone` only those, `all` is the default set. It turns `--redact-pii` on by itself.
+- **Presidio:** its `US_PASSPORT` recognizer is on by default but only scores high enough next to a passport label, and only for US formats. Other countries' recognizers (`IN_PASSPORT`, `UK_PASSPORT` and others) are not loaded by default; register them on your own `AnalyzerEngine` if you need them. The rules above are the more dependable of the two for passports.
 
 ## Names and other personal data (Presidio)
 

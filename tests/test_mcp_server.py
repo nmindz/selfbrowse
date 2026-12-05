@@ -260,3 +260,10 @@ def test_upload_and_drag_through_the_server(served, site, tmp_path):
     assert 'attached "cv.txt"' in ok
     assert bad.is_error and "not a file you may upload" in text_of(bad)
     assert "dragged #" in moved
+
+
+def test_pii_kinds_flag():
+    assert parse_args([]).pii_kinds is None
+    assert parse_args(["--pii-kinds", "all,passport_any"]).pii_kinds[-1] == "passport_any"
+    with pytest.raises(SystemExit):
+        parse_args(["--pii-kinds", "bogus"])

@@ -145,7 +145,8 @@ def test_redact_pii_passport_labels_and_limits():
     for text in ("Passport: N90031",             # 6 characters: too short
                  "Passport: N900315612",         # 10 characters: too long
                  "Passport: n9003156",           # lower case is not a passport format
-                 "Passport ............... N9003156"):   # label too far away
+                 "Passport " + "x " * 120 + "N9003156",  # label too far away
+                 '#3 textbox "Passport number" (value="")\n#4 textbox "Booking reference" (value="N9003156")'):
         assert g.on_page(text, "u") == text, text
 
 
@@ -157,3 +158,55 @@ def test_redact_pii_passport_same_value_same_token_and_types_back_on_the_same_si
     assert a.endswith("<PASSPORT_1>") and "<PASSPORT_1>" in b
     assert g.vault.restore("<PASSPORT_1>", url)[0] == "N9003156"
     assert g.vault.restore("<PASSPORT_1>", "https://evil.example.net/")[0] != "N9003156"
+
+
+def test_redact_pii_passport_label_window_reaches_tables_and_later_lines():
+    g = RedactPII(restore=False)
+    table = "Name | Nationality | Passport | Expiry\nArjun Menon | Indian | N9003156 | 21/07/2029"
+    out = g.on_page(table, "u")
+    assert "N9003156" not in out and "21/07/2029" in out and "Arjun Menon" in out
+    out = g.on_page("Passport details\nType: Ordinary\nNumber: N9003156\nBooking AV-2026-048213", "u")
+    assert "N9003156" not in out and "AV-2026-048213" in out              # hyphenated codes are left alone
+
+
+def _mrz(number, nat="IND", birth="880314", sex="M", expiry="290721", personal="<" * 14):
+    from selfbrowse.guardrails import _mrz_check
+    n = (number + "<" * 9)[:9]
+    line = (f"{n}{_mrz_check(n)}{nat}{birth}{_mrz_check(birth)}{sex}{expiry}{_mrz_check(expiry)}"
+            f"{personal}{_mrz_check(personal) if personal.strip('<') else '<'}")
+    return line + str(_mrz_check(line[:10] + line[13:20] + line[21:43]))
+
+
+def test_redact_pii_passport_in_machine_readable_zone_without_a_label():
+    g = RedactPII(restore=False)
+    line2 = _mrz("N9003156")
+    out = g.on_page("P<INDMENON<<ARJUN<KRISHNAN<<<<<<<<<<<<<<<<<<<\n" + line2, "u")
+    assert "N9003156" not in out and out.splitlines()[1].startswith("[passport]<")
+    bad = line2[:9] + str((int(line2[9]) + 1) % 10) + line2[10:]          # wrong check digit: not an MRZ
+    assert g.on_page(bad, "u") == bad
+
+
+def test_passport_any_is_opt_in_and_masks_unlabelled_shapes():
+    text = "Ref N9003156, order 123456789, code AB1234567, year 2026, SKU ABCDEFGH, total 1234567"
+    assert RedactPII(restore=False).on_page(text, "u") == text             # default: needs a label
+    out = RedactPII(kinds=("passport_any",), restore=False).on_page(text, "u")
+    assert out == "Ref [passport], order [passport], code [passport], year 2026, SKU ABCDEFGH, total 1234567"
+    assert "passport_any" not in RedactPII.ALL
+
+
+def test_pii_kinds_from_lists():
+    from selfbrowse.guardrails import build_guards, pii_kinds_from
+    assert pii_kinds_from(None) == RedactPII.ALL and pii_kinds_from("") == RedactPII.ALL
+    assert pii_kinds_from("all,passport_any") == RedactPII.ALL + ("passport_any",)
+    assert pii_kinds_from("email, Passport") == ("email", "passport")
+    with pytest.raises(ValueError):
+        pii_kinds_from("all,nope")
+    (g,) = build_guards(pii_kinds=("passport_any",))                        # asking for kinds turns masking on
+    assert isinstance(g, RedactPII) and g.kinds == ("passport_any",)
+
+
+def test_cli_rejects_unknown_pii_kinds_before_starting(capsys):
+    from selfbrowse.cli import main
+    with pytest.raises(SystemExit) as e:
+        main(["--pii-kinds", "all,bogus", "--model", "ollama:x", "do something"])
+    assert e.value.code == 2 and "--pii-kinds" in capsys.readouterr().err
