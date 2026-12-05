@@ -354,7 +354,6 @@ footer ul { list-style: none; display: flex; gap: 6px 20px; flex-wrap: wrap; mar
       <a href="#repeat">Learning</a>
       <a href="#measured">Tokens</a>
       <a href="#architecture">Architecture</a>
-      <a href="#claude">Claude Desktop</a>
       <a href="#limits">Limits</a>
       <a href="docs/">Docs</a>
       <a href="https://github.com/rinshadkk/selfbrowse">GitHub</a>
@@ -377,7 +376,6 @@ footer ul { list-style: none; display: flex; gap: 6px 20px; flex-wrap: wrap; mar
         <button type="button" class="btn-tag" id="read-toggle" aria-expanded="false" aria-controls="reader">Read this page as the model would</button>
       </div>
       <p class="after small">Python 3.10+, MIT licence, version 0.5. Works with any model that can call tools.</p>
-      <p class="after small">Using Claude Desktop? <a href="#claude">Add Selfbrowse in one click</a>.</p>
     </div>
 
     <figure class="guard" aria-label="Three things a model asks for, and what Selfbrowse does with each">
@@ -638,7 +636,9 @@ selfbrowse --no-learn "..."</code></pre>
   </div>
 </section>
 
-<section class="block" id="claude" aria-labelledby="claude-title">
+<!-- Claude Desktop extension: hidden until it is announced. Remove "hidden" and restore the nav link
+     (<a href="#claude">Claude Desktop</a>) and the hero line to show it. -->
+<section class="block" id="claude" aria-labelledby="claude-title" hidden>
   <div class="wrap split">
     <div>
       <h2 id="claude-title">Add it to Claude Desktop</h2>
