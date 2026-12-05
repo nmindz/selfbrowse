@@ -42,7 +42,31 @@ def build_args() -> list[str]:
     profile = _get("SB_PROFILE")
     if profile:
         args += ["--profile", profile]
+    if _on("SB_CHROME"):
+        args += ["--channel", "chrome"]
+    idle = _minutes(_get("SB_IDLE"))
+    if idle:
+        if _supports_idle_close():
+            args += ["--idle-close", f"{idle:g}"]
+        else:
+            print("warning: closing the browser when idle needs selfbrowse 0.5.1 or later; ignoring the setting.",
+                  file=sys.stderr)
     return args
+
+
+def _minutes(value: str) -> float:
+    try:
+        return max(float(value), 0.0)
+    except ValueError:
+        return 0.0
+
+
+def _supports_idle_close() -> bool:
+    try:
+        from selfbrowse.mcp_server import ServerConfig
+    except ImportError:
+        return False
+    return "idle_close" in getattr(ServerConfig, "__dataclass_fields__", {})
 
 
 def main() -> int:

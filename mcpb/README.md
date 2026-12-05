@@ -4,6 +4,17 @@ This folder is the [MCP Bundle](https://github.com/modelcontextprotocol/mcpb) fo
 
 `src/server.py` turns the settings a person picks in Claude Desktop into `selfbrowse-mcp` flags. Protections (`--redact-pii --watch-injection --block-risky`) are on by default here.
 
+| Setting | Flag |
+|---|---|
+| Protections (on) | `--redact-pii --watch-injection --block-risky` |
+| Show the browser window (on) | `--headed` |
+| Allowed sites | `--allow-domain` for each |
+| Model for the browse tool | `--model` |
+| Private mode | `--modes task` (starts even without a model; `browse` then says it needs one) |
+| Browser profile folder | `--profile` |
+| Use installed Chrome | `--channel chrome` (needed to reuse a Google sign-in, see [docs/mcp.md](../docs/mcp.md#signing-in-to-google-and-other-strict-sites)) |
+| Close browser when idle (minutes) | `--idle-close` (needs selfbrowse 0.5.1; ignored with a warning on older versions) |
+
 Build locally:
 
 ```

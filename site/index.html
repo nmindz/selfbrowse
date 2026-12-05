@@ -664,6 +664,8 @@ selfbrowse --no-learn "..."</code></pre>
           <li><b>Allowed sites:</b> keep Claude on the sites you list.</li>
           <li><b>Show the browser window:</b> on, so you can finish logins and 2-step codes yourself.</li>
           <li><b>Private mode:</b> set a model such as <code>ollama:qwen3.6</code> and turn this on. Claude hands over the whole task and gets only the answer; the pages are read on your computer and never reach Claude.</li>
+          <li><b>Google sign-in:</b> Google blocks sign-in in an automated browser. Sign in once in Chrome with a separate profile folder, then pick that folder as <b>Browser profile folder</b> and turn on <b>Use installed Chrome</b>. <a href="https://github.com/rinshadkk/selfbrowse/blob/main/docs/mcp.md#signing-in-to-google-and-other-strict-sites">How</a></li>
+          <li><b>Close browser when idle:</b> minutes until the browser shuts itself; it reopens on the next request. If you close the window yourself, the next request opens a new one.</li>
         </ul>
       </div>
     </div>

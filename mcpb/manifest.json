@@ -35,6 +35,8 @@
         "SB_ALLOW": "${user_config.allowed_sites}",
         "SB_HEADED": "${user_config.show_browser}",
         "SB_PROFILE": "${user_config.browser_profile}",
+        "SB_CHROME": "${user_config.use_chrome}",
+        "SB_IDLE": "${user_config.idle_minutes}",
         "ANTHROPIC_API_KEY": "${user_config.anthropic_api_key}",
         "OPENAI_API_KEY": "${user_config.openai_api_key}",
         "GEMINI_API_KEY": "${user_config.gemini_api_key}"
@@ -107,6 +109,22 @@
       "type": "directory",
       "title": "Browser profile folder",
       "description": "Optional. Keeps cookies and logins between runs.",
+      "required": false
+    },
+    "use_chrome": {
+      "type": "boolean",
+      "title": "Use installed Chrome",
+      "description": "Use your Google Chrome instead of the bundled browser. Needed to reuse a Google sign-in: sign in once in Chrome with the profile folder above, then turn this on.",
+      "default": false,
+      "required": false
+    },
+    "idle_minutes": {
+      "type": "number",
+      "title": "Close browser when idle (minutes)",
+      "description": "Close the browser after this many minutes without use; it opens again on the next request. 0 keeps it open.",
+      "default": 0,
+      "min": 0,
+      "max": 1440,
       "required": false
     },
     "anthropic_api_key": {
