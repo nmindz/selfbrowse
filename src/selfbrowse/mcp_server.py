@@ -58,6 +58,7 @@ class ServerConfig:
     block_domains: list[str] = field(default_factory=list)
     block_risky: bool = False
     redact_pii: bool = False
+    pii_kinds: tuple[str, ...] | None = None   # RedactPII kinds (None: the defaults); setting it turns masking on
     watch_injection: bool = False
     max_tokens: int | None = None
     max_seconds: float | None = None
@@ -83,7 +84,7 @@ class ServerConfig:
     def guards(self, *, with_budget: bool) -> list[gr.Guardrail]:
         guards = gr.build_guards(
             allow=self.allow_domains, block=self.block_domains, confirm_risky=self.block_risky,
-            redact_pii=self.redact_pii, watch_injection=self.watch_injection,
+            redact_pii=self.redact_pii, pii_kinds=self.pii_kinds, watch_injection=self.watch_injection,
             max_tokens=self.max_tokens if with_budget else None, max_seconds=self.max_seconds if with_budget else None,
             presidio=self.presidio, presidio_entities=self.presidio_entities, presidio_model=self.presidio_model,
             restore=self.restore)
@@ -463,7 +464,11 @@ def parse_args(argv: list[str] | None = None) -> ServerConfig:
     g.add_argument("--allow-domain", action="append", default=[], metavar="DOMAIN", help="only visit these sites (repeatable)")
     g.add_argument("--block-domain", action="append", default=[], metavar="DOMAIN", help="never visit these sites (repeatable)")
     g.add_argument("--block-risky", action="store_true", help="refuse buy/pay/delete/send/sign-out clicks (there is nobody to ask here)")
-    g.add_argument("--redact-pii", action="store_true", help="mask emails, phones, SSNs, cards in page text")
+    g.add_argument("--redact-pii", action="store_true", help="mask emails, phones, SSNs, cards and labelled passport numbers in page text")
+    g.add_argument("--pii-kinds", default="", metavar="LIST",
+                   help="with --redact-pii, which kinds to mask, comma-separated: card, ssn, phone, email, passport, and passport_any "
+                        "(every passport-shaped value even without a label; also hides look-alike order and booking codes). "
+                        "'all' is the default set, e.g. all,passport_any. Implies --redact-pii")
     g.add_argument("--redact-presidio", action="store_true",
                    help="also mask names and other personal data with Microsoft Presidio (needs selfbrowse[presidio])")
     g.add_argument("--presidio-entities", default="", metavar="LIST", help="Presidio entities to mask, comma-separated")
@@ -494,11 +499,20 @@ def parse_args(argv: list[str] | None = None) -> ServerConfig:
         model=a.model, headed=a.headed, channel=a.channel, profile=a.profile, stealth=a.stealth,
         cdp_url=a.cdp_url, cdp_headers=a.cdp_header, cloud=a.cloud, cloud_region=a.cloud_region, cloud_browser=a.cloud_browser,
         allow_domains=a.allow_domain, block_domains=a.block_domain, block_risky=a.block_risky,
-        redact_pii=a.redact_pii, watch_injection=a.watch_injection, presidio=a.redact_presidio, restore=not a.no_restore,
+        redact_pii=a.redact_pii, pii_kinds=_pii_kinds(a.pii_kinds, p), watch_injection=a.watch_injection, presidio=a.redact_presidio, restore=not a.no_restore,
         presidio_entities=[x.strip() for x in a.presidio_entities.split(",") if x.strip()], presidio_model=a.presidio_model, max_tokens=a.max_tokens, max_seconds=a.max_seconds,
         max_steps=a.max_steps, learn=not a.no_learn, page_text=a.page_text, modes=modes, secrets=secrets, files=list(a.file),
         permissions=[x.strip() for x in a.permissions.split(",") if x.strip()], dialogs=a.dialogs, allow_local=a.allow_local,
         home=os.environ.get("SELFBROWSE_HOME"), idle_close=max(a.idle_close, 0))
+
+
+def _pii_kinds(value: str, p: argparse.ArgumentParser) -> "tuple[str, ...] | None":
+    if not value.strip():
+        return None
+    try:
+        return gr.pii_kinds_from(value)
+    except ValueError as exc:
+        p.error(f"--pii-kinds: {exc}")
 
 
 def main(argv: list[str] | None = None) -> int:

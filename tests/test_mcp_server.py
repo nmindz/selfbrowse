@@ -297,3 +297,10 @@ def test_idle_close_shuts_the_browser_and_the_next_call_reopens_it(served, site)
 def test_no_idle_close_by_default():
     assert ServerConfig().idle_close == 0 and parse_args([]).idle_close == 0
     assert parse_args(["--idle-close", "10"]).idle_close == 10
+
+
+def test_pii_kinds_flag():
+    assert parse_args([]).pii_kinds is None
+    assert parse_args(["--pii-kinds", "all,passport_any"]).pii_kinds[-1] == "passport_any"
+    with pytest.raises(SystemExit):
+        parse_args(["--pii-kinds", "bogus"])

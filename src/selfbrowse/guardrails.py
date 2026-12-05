@@ -341,12 +341,72 @@ _CARD = re.compile(r"(?<![\d-])(?:\d[ \-]?){12,18}\d(?![\d-])")
 _SSN = re.compile(r"(?<!\d)\d{3}-\d{2}-\d{4}(?!\d)")
 _PHONE = re.compile(r"(?<!\d)(?:\+?1[\s.\-]?)?(?:\(\d{3}\)\s?|\d{3}[\s.\-])\d{3}[\s.\-]\d{4}(?!\d)")
 _EMAIL = re.compile(r"[A-Za-z0-9._%+\-]+@[A-Za-z0-9.\-]+\.[A-Za-z]{2,}")
+# A passport number on its own looks like any order or reference code, so by default it is masked only where
+# something says it is a passport number:
+# - after a passport label: any passport-shaped value within _PASSPORT_WINDOW characters after the word ("Passport
+#   No.: N9003156", the label on one line and the number on the next, a table header a few cells before the value,
+#   a filled form field). The window ends early where the page view starts another element (a line "#12 ...").
+# - in a passport's machine-readable zone (the "P<IND..." lines), where the number has its own check digit.
+# The opt-in "passport_any" kind masks every passport-shaped value, label or not, and so also hides order numbers,
+# booking references and tracking codes that look the same.
+_PASSPORT_LABEL = re.compile(r"(?i:\b(?:passports?|pasaportes?|passeports?|passaport[oi]|reisep[aä]sse?))")
+_PASSPORT_WINDOW = 200
+_ELEMENT_LINE = re.compile(r"\n#\d+ ")
+# 7 to 9 capital letters and digits with at least one digit (US, India, UK, EU, Canada, Australia, China and most
+# others), or India's number written with a space ("X12 34567")
+_PASSPORT_SHAPE = re.compile(r"(?<![A-Za-z0-9_@<\-])((?=[A-Z]{0,8}\d)[A-Z0-9]{7,9}|[A-Z]\d{2}\s\d{5})(?![A-Za-z0-9_@\-])")
+# without a label: 9 digits, or 7 to 9 characters with both a letter and a digit
+_PASSPORT_ANY = re.compile(r"(?<![A-Za-z0-9_@<\-])(\d{9}|(?=[A-Z0-9]*[A-Z])(?=[A-Z0-9]*\d)[A-Z0-9]{7,9}|[A-Z]\d{2}\s\d{5})"
+                           r"(?![A-Za-z0-9_@\-])")
+# second line of a passport's machine-readable zone (ICAO 9303, TD3): number, check digit, nationality, birth date and
+# check digit, sex, expiry and check digit, personal number, check digits
+_MRZ_LINE2 = re.compile(r"(?<![A-Z0-9<])([A-Z0-9<]{9})(\d)([A-Z<]{3})(\d{6})(\d)([MFX<])(\d{6})(\d)([A-Z0-9<]{14})([0-9<])(\d)"
+                        r"(?![A-Z0-9<])")
+
+
+def _mrz_check(field: str) -> int:
+    total = 0
+    for i, ch in enumerate(field):
+        v = int(ch) if ch.isdigit() else (ord(ch) - 55 if ch.isalpha() else 0)
+        total += v * (7, 3, 1)[i % 3]
+    return total % 10
+
+
+def passport_spans(text: str, *, anywhere: bool = False) -> list[tuple[int, int]]:
+    """``(start, end)`` of each passport number in ``text``: after a passport label or in a machine-readable zone,
+    and with ``anywhere=True`` every passport-shaped value. Sorted, not overlapping."""
+    spans: set[tuple[int, int]] = set()
+    for m in _MRZ_LINE2.finditer(text):
+        number, check, birth, birth_check, expiry, expiry_check = (m.group(1), m.group(2), m.group(4), m.group(5),
+                                                                   m.group(7), m.group(8))
+        if (_mrz_check(number) == int(check) and _mrz_check(birth) == int(birth_check)
+                and _mrz_check(expiry) == int(expiry_check) and number.rstrip("<")):
+            spans.add((m.start(1), m.start(1) + len(number.rstrip("<"))))
+    for m in _PASSPORT_LABEL.finditer(text):
+        window = text[m.end():m.end() + _PASSPORT_WINDOW]
+        cut = _ELEMENT_LINE.search(window)
+        if cut:
+            window = window[:cut.start()]
+        for v in _PASSPORT_SHAPE.finditer(window):
+            spans.add((m.end() + v.start(1), m.end() + v.end(1)))
+    if anywhere:
+        spans.update((v.start(1), v.end(1)) for v in _PASSPORT_ANY.finditer(text))
+    out: list[tuple[int, int]] = []
+    for a, b in sorted(spans):
+        if out and a < out[-1][1]:
+            out[-1] = (out[-1][0], max(b, out[-1][1]))
+        else:
+            out.append((a, b))
+    return out
 
 
 class RedactPII(Guardrail):
     """
-    Mask emails, phone numbers, US SSNs and card numbers (Luhn-checked) in page text before the
-    model sees them. Names and addresses are NOT detected. Redacted values cannot be used by the
+    Mask emails, phone numbers, US SSNs, card numbers (Luhn-checked) and passport numbers in page text
+    before the model sees them. A passport number is recognised after a passport label ("Passport No.:
+    N9003156", within 200 characters) or in a passport's machine-readable zone, because on its own it
+    looks like any reference code; ``kinds`` with ``"passport_any"`` masks every passport-shaped value
+    instead. Names and addresses are NOT detected. Redacted values cannot be used by the
     model, so a task like "find the contact email" needs ``kinds`` without ``"email"``.
 
     Values are masked with placeholders like ``<EMAIL_1>``, and Selfbrowse types the real value back
@@ -354,12 +414,15 @@ class RedactPII(Guardrail):
     ``restore=False`` masks for good as ``[email]``: nothing keeps the value and the model cannot type it.
     """
 
-    ALL = ("card", "ssn", "phone", "email")
+    ALL = ("card", "ssn", "phone", "email", "passport")
+    #: kinds you can ask for that are off by default: ``passport_any`` masks every passport-shaped value, label or
+    #: not, which also hides order numbers and booking references that look the same
+    OPTIONAL = ("passport_any",)
 
     def __init__(self, kinds: tuple[str, ...] = ALL, *, restore: bool = True) -> None:
-        unknown = set(kinds) - set(self.ALL)
+        unknown = set(kinds) - set(self.ALL) - set(self.OPTIONAL)
         if unknown:
-            raise ValueError(f"unknown kinds {sorted(unknown)}; choose from {self.ALL}")
+            raise ValueError(f"unknown kinds {sorted(unknown)}; choose from {self.ALL + self.OPTIONAL}")
         self.kinds = kinds
         self.reversible = restore
         self.vault = Vault() if restore else None
@@ -368,6 +431,8 @@ class RedactPII(Guardrail):
         return self.vault.mint(kind, value, url) if self.vault else f"[{kind}]"
 
     def on_page(self, text: str, url: str) -> str:
+        if "passport" in self.kinds or "passport_any" in self.kinds:
+            text = self._mask_passports(text, url, anywhere="passport_any" in self.kinds)
         if "card" in self.kinds:
             def card(m: re.Match) -> str:
                 digits = re.sub(r"\D", "", m.group(0))
@@ -380,6 +445,13 @@ class RedactPII(Guardrail):
         if "email" in self.kinds:
             text = _EMAIL.sub(lambda m: self._mask("email", m.group(0), url), text)
         return text
+
+    def _mask_passports(self, text: str, url: str, *, anywhere: bool) -> str:
+        parts, last = [], 0
+        for a, b in passport_spans(text, anywhere=anywhere):
+            parts += [text[last:a], self._mask("passport", text[a:b], url)]
+            last = b
+        return "".join(parts) + text[last:]
 
 
 class PresidioRedact(Guardrail):
@@ -599,11 +671,30 @@ class Guards:
         return None
 
 
+def pii_kinds_from(names: "list[str] | tuple[str, ...] | str | None") -> tuple[str, ...]:
+    """Kinds for :class:`RedactPII` from a list like ``all,passport_any``: ``all`` stands for the default kinds."""
+    if isinstance(names, str):
+        names = names.split(",")
+    names = [n.strip().lower() for n in names or () if n.strip()]
+    if not names:
+        return RedactPII.ALL
+    kinds: list[str] = []
+    for n in names:
+        for k in (RedactPII.ALL if n == "all" else (n,)):
+            if k not in kinds:
+                kinds.append(k)
+    unknown = set(kinds) - set(RedactPII.ALL) - set(RedactPII.OPTIONAL)
+    if unknown:
+        raise ValueError(f"unknown kinds {sorted(unknown)}; choose from all, {', '.join(RedactPII.ALL + RedactPII.OPTIONAL)}")
+    return tuple(kinds)
+
+
 def build_guards(*, allow: "list[str] | tuple[str, ...]" = (), block: "list[str] | tuple[str, ...]" = (),
                  confirm_risky: bool = False, redact_pii: bool = False, watch_injection: bool = False,
                  max_tokens: int | None = None, max_seconds: float | None = None,
                  presidio: bool = False, presidio_entities: "list[str] | None" = None,
-                 presidio_model: str = "en_core_web_sm", restore: bool = True) -> list[Guardrail]:
+                 presidio_model: str = "en_core_web_sm", restore: bool = True,
+                 pii_kinds: "list[str] | tuple[str, ...] | None" = None) -> list[Guardrail]:
     """The guardrails a command line or server asks for with flags, in a fixed order."""
     guards: list[Guardrail] = []
     if allow:
@@ -612,8 +703,8 @@ def build_guards(*, allow: "list[str] | tuple[str, ...]" = (), block: "list[str]
         guards.append(BlockedDomains(list(block)))
     if confirm_risky:
         guards.append(ConfirmRisky())
-    if redact_pii:
-        guards.append(RedactPII(restore=restore))
+    if redact_pii or pii_kinds:
+        guards.append(RedactPII(pii_kinds_from(pii_kinds), restore=restore))
     if presidio:
         guards.append(PresidioRedact(presidio_entities, model=presidio_model, restore=restore))
     if watch_injection:

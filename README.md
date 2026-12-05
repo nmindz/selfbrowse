@@ -124,7 +124,7 @@ result = BrowseAgent(
     guardrails=[
         AllowedDomains(["shop.example.com"]),   # stay on this site
         ConfirmRisky(),                          # ask before Buy, Pay, Delete, Send
-        RedactPII(),                             # emails, phones, cards become placeholders
+        RedactPII(),                             # emails, phones, cards, passports become placeholders
         Budget(max_tokens=50_000),
     ],
 ).run()
@@ -163,7 +163,7 @@ The harness, per-run data and versions are in [benchmarks/compare](https://githu
 | **Safe browsing** | No model-written code is run, web addresses only, local and private addresses blocked, secrets tied to a site, and what you turn on besides. | [Safe browsing](https://github.com/rinshadkk/selfbrowse/blob/main/docs/safe-browsing.md) |
 | **Models** | Anthropic, OpenAI, Gemini, Groq, DeepSeek, OpenRouter, Together, Ollama and LM Studio by name (`provider:model`). Any gateway that speaks the Anthropic or OpenAI API. Your own model as a small class. | [Models](https://github.com/rinshadkk/selfbrowse/blob/main/docs/models.md) |
 | **Guardrails** | Local and private addresses blocked by default, domain allow and block lists, approval before risky clicks, a watch for prompt injection in page text, token, time and dollar budgets, and your own rules as a small class. | [Guardrails](https://github.com/rinshadkk/selfbrowse/blob/main/docs/guardrails.md) |
-| **Personal data** | `--redact-pii` for emails, phones, SSNs and cards. `--redact-presidio` adds names with Microsoft Presidio, running on your machine. `--review-payload` stops and shows the exact request before each model call, so you can send it, mask it or stop. | [Personal data](https://github.com/rinshadkk/selfbrowse/blob/main/docs/personal-data.md) |
+| **Personal data** | `--redact-pii` for emails, phones, SSNs, cards and labelled passport numbers. `--redact-presidio` adds names with Microsoft Presidio, running on your machine. `--review-payload` stops and shows the exact request before each model call, so you can send it, mask it or stop. | [Personal data](https://github.com/rinshadkk/selfbrowse/blob/main/docs/personal-data.md) |
 | **Secrets** | Passwords are given by name and typed at the keyboard, on the site you tie them to. They never appear in prompts, results or traces. | [Passwords and secrets](https://github.com/rinshadkk/selfbrowse/blob/main/docs/secrets.md) |
 | **Hand-off** | When a CAPTCHA, login or 2-step code appears, the run pauses and you finish that step in the browser window. Selfbrowse does not solve CAPTCHAs. | [CAPTCHAs and hand-off](https://github.com/rinshadkk/selfbrowse/blob/main/docs/captcha-handoff.md) |
 | **Flows** | `--save-flow fare` saves a whole run; `selfbrowse flow run fare --param to=LHR` replays it with no model and no tokens. | [Flows](https://github.com/rinshadkk/selfbrowse/blob/main/docs/flows.md) |

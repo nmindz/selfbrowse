@@ -45,7 +45,8 @@ def test_when_flagged_does_not_stop_a_clean_request():
 
 def test_when_flagged_stops_for_each_built_in_kind():
     for text, kind in (("mail jane@example.com now", "email"), ("call (312) 555-0187", "phone"),
-                       ("ssn 123-45-6789", "ssn"), ("card 4242 4242 4242 4242", "card")):
+                       ("ssn 123-45-6789", "ssn"), ("card 4242 4242 4242 4242", "card"),
+                       ("Passport No: N9003156", "passport")):
         llm, inner, seen = wrap("when_flagged", ["send"])
         call(llm, user(text))
         assert [f.kind for f in seen[0].flags] == [kind], text

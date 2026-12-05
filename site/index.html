@@ -437,7 +437,7 @@ footer ul { list-style: none; display: flex; gap: 6px 20px; flex-wrap: wrap; mar
         <tr><th scope="row">Web addresses only</th><td>Blocks <code>file:</code>, <code>chrome:</code>, <code>data:</code> and <code>javascript:</code> pages.</td><td>Always</td></tr>
         <tr><th scope="row">No local or private addresses</th><td>Refuses <code>localhost</code>, <code>192.168.x.x</code>, <code>10.x.x.x</code>, cloud metadata addresses, <code>.local</code> and <code>.internal</code> names, and names that point to them. An address you type in your own task is allowed; <code>--allow-local</code> allows the rest.</td><td>On by default</td></tr>
         <tr><th scope="row">Secrets tied to a site</th><td>On the command line a password is typed only on the site you tie it to with <code>--secret-site</code>, or one your task names.</td><td>On by default (command line and MCP)</td></tr>
-        <tr><th scope="row">Placeholders for personal data</th><td>Emails, phones, cards and, with Presidio, names reach the model as placeholders. <code>--redact-pii</code>, <code>--redact-presidio</code></td><td>You turn it on</td></tr>
+        <tr><th scope="row">Placeholders for personal data</th><td>Emails, phones, cards, passport numbers and, with Presidio, names reach the model as placeholders. <code>--redact-pii</code>, <code>--redact-presidio</code></td><td>You turn it on</td></tr>
         <tr><th scope="row">Allowed sites</th><td>Keeps a run to the sites you list. <code>--allow-domain</code></td><td>You turn it on</td></tr>
         <tr><th scope="row">Approval for risky clicks</th><td>Asks before Buy, Pay, Delete, Send and sign-out. With nobody to ask, it refuses. <code>--confirm-risky</code></td><td>You turn it on</td></tr>
         <tr><th scope="row">Injection watch</th><td>Flags page text that tries to give the model orders. <code>--watch-injection</code></td><td>You turn it on</td></tr>
@@ -662,6 +662,7 @@ selfbrowse --no-learn "..."</code></pre>
         <p class="code-cap">Settings</p>
         <ul class="get-steps">
           <li><b>Allowed sites:</b> keep Claude on the sites you list.</li>
+          <li><b>Mask every passport-shaped number:</b> off by default. Protections already mask a passport number next to a passport label; this also masks ones with no label, at the cost of hiding look-alike booking and order codes.</li>
           <li><b>Allow local addresses:</b> off by default. Turn it on to test a page you serve on <code>localhost</code>.</li>
           <li><b>Show the browser window:</b> on, so you can finish logins and 2-step codes yourself.</li>
           <li><b>Private mode:</b> set a model such as <code>ollama:qwen3.6</code> and turn this on. Claude hands over the whole task and gets only the answer; the pages are read on your computer and never reach Claude.</li>

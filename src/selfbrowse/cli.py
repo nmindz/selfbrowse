@@ -52,7 +52,11 @@ def main(argv: list[str] | None = None) -> int:
                    help="let the agent open addresses on this computer or a private network (localhost, 192.168.x.x, ...). "
                         "Without it, only hosts named in the task or given with --allow-domain")
     r.add_argument("--confirm-risky", action="store_true", help="ask before buy/pay/delete/send/sign-out clicks")
-    r.add_argument("--redact-pii", action="store_true", help="mask emails, phones, SSNs, cards in page text sent to the model")
+    r.add_argument("--redact-pii", action="store_true", help="mask emails, phones, SSNs, cards and labelled passport numbers in page text sent to the model")
+    r.add_argument("--pii-kinds", default="", metavar="LIST",
+                   help="with --redact-pii, which kinds to mask, comma-separated: card, ssn, phone, email, passport, and passport_any "
+                        "(every passport-shaped value even without a label; also hides look-alike order and booking codes). "
+                        "'all' is the default set, e.g. all,passport_any. Implies --redact-pii")
     r.add_argument("--redact-presidio", action="store_true",
                    help="also mask names and other personal data with Microsoft Presidio (needs selfbrowse[presidio])")
     r.add_argument("--presidio-entities", default="", metavar="LIST",
@@ -138,8 +142,9 @@ def main(argv: list[str] | None = None) -> int:
                              max_tokens=args.max_tokens, max_seconds=args.max_seconds,
                              presidio=args.redact_presidio,
                              presidio_entities=[x.strip() for x in args.presidio_entities.split(",") if x.strip()],
-                             presidio_model=args.presidio_model, restore=not args.no_restore)
-    if args.no_restore and not (args.redact_pii or args.redact_presidio):
+                             presidio_model=args.presidio_model, restore=not args.no_restore,
+                             pii_kinds=_pii_kinds(args.pii_kinds, p))
+    if args.no_restore and not (args.redact_pii or args.pii_kinds or args.redact_presidio):
         p.error("--no-restore needs --redact-pii or --redact-presidio")
     try:
         for g in guards:
@@ -392,3 +397,13 @@ def _trace_command(rest: list[str], directory: Path, full: bool, parser: argpars
 
 if __name__ == "__main__":
     raise SystemExit(main())
+
+
+def _pii_kinds(value: str, p: argparse.ArgumentParser) -> "tuple[str, ...] | None":
+    if not value.strip():
+        return None
+    from selfbrowse.guardrails import pii_kinds_from
+    try:
+        return pii_kinds_from(value)
+    except ValueError as exc:
+        p.error(f"--pii-kinds: {exc}")

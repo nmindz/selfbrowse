@@ -36,7 +36,7 @@ Starting `selfbrowse-mcp` with no flags turns on only the fixed protections: web
 
 | To get | Add |
 |---|---|
-| Emails, phones, SSNs and cards masked | `--redact-pii` (and `--redact-presidio` for names) |
+| Emails, phones, SSNs, cards and passport numbers masked | `--redact-pii` (and `--redact-presidio` for names) |
 | Warnings about instruction-like page text | `--watch-injection` |
 | Risky clicks (Buy, Pay, Delete, Send, sign-out) refused | `--block-risky` |
 | Only the sites you name | `--allow-domain example.com` (repeat for more) |
@@ -137,7 +137,7 @@ Client config formats change between versions, so check your client's MCP docs i
 
 Things to know:
 
-- **Guardrails apply.** Use `--allow-domain`, `--block-domain`, `--block-risky`, `--redact-pii`, `--redact-presidio` (with `--presidio-entities` and `--presidio-model`), `--watch-injection` and `--allow-local`; `--max-tokens` and `--max-seconds` apply to `browse` only. They are all off until you pass them (see [Protections are off by default](#protections-are-off-by-default)). There is nobody to ask in a terminal, so a risky click is refused, not confirmed; your client's own tool-approval prompt is a second check.
+- **Guardrails apply.** Use `--allow-domain`, `--block-domain`, `--block-risky`, `--redact-pii` (with `--pii-kinds`), `--redact-presidio` (with `--presidio-entities` and `--presidio-model`), `--watch-injection` and `--allow-local`; `--max-tokens` and `--max-seconds` apply to `browse` only. They are all off until you pass them (see [Protections are off by default](#protections-are-off-by-default)). There is nobody to ask in a terminal, so a risky click is refused, not confirmed; your client's own tool-approval prompt is a second check.
 - **Budgets limit `browse` only.** `--max-tokens` and `--max-seconds` stop a `browse` run. In step mode the assistant makes the calls, so Selfbrowse has nothing to count; use your client's own limits. `--max-steps` is also a `browse` setting.
 - **Learning is `browse` only.** Selfbrowse reads and writes site knowledge (click sequences that worked) only inside `browse`. Step mode never learns. `--no-learn` turns it off for `browse` too; see [What the agent can do](tools.md#how-learning-works).
 - **No terminal hand-off.** Stdout carries the protocol. When a CAPTCHA or login needs a person, the tool result says so; start the server with `--headed` so there is a window to finish it in.

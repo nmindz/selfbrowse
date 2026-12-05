@@ -37,7 +37,8 @@ selfbrowse trace show <id|latest> [--full]   timeline of a run (--full adds prom
 | `--otel URL` / `--otel-content` | export spans to an OTLP endpoint (needs the `otel` extra) |
 | `--allow-domain D` / `--block-domain D` | only visit / never visit these sites (repeatable) |
 | `--confirm-risky` | ask before buy, pay, delete, send, sign-out clicks |
-| `--redact-pii` | hide emails, phones, SSNs, cards from the model: it sees `<EMAIL_1>`, the real value is typed back for it, and your answer shows the real values (see [Keeping personal data from the model](personal-data.md#placeholders-and-getting-the-values-back)) |
+| `--redact-pii` | hide emails, phones, SSNs, cards and labelled passport numbers from the model: it sees `<EMAIL_1>`, the real value is typed back for it, and your answer shows the real values (see [Keeping personal data from the model](personal-data.md#placeholders-and-getting-the-values-back)) |
+| `--pii-kinds LIST` | which kinds `--redact-pii` masks: `card`, `ssn`, `phone`, `email`, `passport`, and the opt-in `passport_any` (every passport-shaped value, label or not). `all` is the default set, e.g. `--pii-kinds all,passport_any`. Turns `--redact-pii` on ([Passport numbers](personal-data.md#passport-numbers)) |
 | `--redact-presidio` | also mask names and other personal data with Microsoft Presidio (needs the `presidio` extra; see [Names and other personal data](personal-data.md#names-and-other-personal-data-presidio)) |
 | `--presidio-entities LIST` | which Presidio entities to mask, e.g. `PERSON,EMAIL_ADDRESS,LOCATION` |
 | `--presidio-model NAME` | spaCy model for Presidio (default `en_core_web_sm`; `en_core_web_lg` finds more names) |
