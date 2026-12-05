@@ -269,6 +269,10 @@ pre .k { color: #F5D547; }
 pre .s { color: #9ED7C2; }
 .code-cap { font-size: 0.9rem; font-weight: 700; color: var(--ink-2); margin: 0 0 8px; }
 .stack > * + * { margin-top: 20px; }
+a.btn-tag.get { display: inline-block; text-decoration: none; }
+.get-note { margin: 8px 0 0; }
+.get-steps { margin: 0; padding-left: 1.3em; }
+.get-steps li + li { margin-top: 6px; }
 
 footer { border-top: 1px solid var(--rule); padding: 32px 0 48px; color: var(--ink-2); font-size: 0.95rem; }
 footer .wrap { display: flex; justify-content: space-between; gap: 12px 24px; flex-wrap: wrap; }
@@ -350,6 +354,7 @@ footer ul { list-style: none; display: flex; gap: 6px 20px; flex-wrap: wrap; mar
       <a href="#repeat">Learning</a>
       <a href="#measured">Tokens</a>
       <a href="#architecture">Architecture</a>
+      <a href="#claude">Claude Desktop</a>
       <a href="#limits">Limits</a>
       <a href="docs/">Docs</a>
       <a href="https://github.com/rinshadkk/selfbrowse">GitHub</a>
@@ -372,6 +377,7 @@ footer ul { list-style: none; display: flex; gap: 6px 20px; flex-wrap: wrap; mar
         <button type="button" class="btn-tag" id="read-toggle" aria-expanded="false" aria-controls="reader">Read this page as the model would</button>
       </div>
       <p class="after small">Python 3.10+, MIT licence, version 0.5. Works with any model that can call tools.</p>
+      <p class="after small">Using Claude Desktop? <a href="#claude">Add Selfbrowse in one click</a>.</p>
     </div>
 
     <figure class="guard" aria-label="Three things a model asks for, and what Selfbrowse does with each">
@@ -629,6 +635,41 @@ selfbrowse --no-learn "..."</code></pre>
       <li><b>Guardrails reduce risk; they are not guarantees.</b> Pattern matching for personal data and injection misses things, and a hosted model still sees any page text you do not mask.</li>
       <li><b>Untested against live accounts:</b> the AgentCore adapter and the Azure and Bedrock model routes are tested with stand-ins.</li>
     </ul>
+  </div>
+</section>
+
+<section class="block" id="claude" aria-labelledby="claude-title">
+  <div class="wrap split">
+    <div>
+      <h2 id="claude-title">Add it to Claude Desktop</h2>
+      <p>One file gives Claude a private browser. No Python setup: Claude Desktop downloads Selfbrowse the first time it starts, and uses your installed Chrome if it needs a browser.</p>
+      <p class="quiet">Protections are on by default in this extension: personal data is masked, injected instructions are flagged, and buy, pay, delete and send clicks are refused. <a href="docs/mcp/">MCP server guide</a></p>
+    </div>
+    <div class="stack">
+      <div>
+        <a class="btn-tag get" href="https://github.com/rinshadkk/selfbrowse/releases/latest/download/selfbrowse-mcp.mcpb" download>Download for Claude Desktop (.mcpb)</a>
+        <p class="small quiet get-note">16 KB. macOS, Windows and Linux.</p>
+      </div>
+      <div>
+        <p class="code-cap">Install</p>
+        <ol class="get-steps">
+          <li>Download the file and double-click it, or drag it onto Claude Desktop.</li>
+          <li>Click <b>Install</b>, then choose your settings.</li>
+          <li>Ask Claude to do something on the web. It uses Selfbrowse's tools.</li>
+        </ol>
+      </div>
+      <div>
+        <p class="code-cap">Settings</p>
+        <ul class="get-steps">
+          <li><b>Allowed sites:</b> keep Claude on the sites you list.</li>
+          <li><b>Allow local addresses:</b> off by default. Turn it on to test a page you serve on <code>localhost</code>.</li>
+          <li><b>Show the browser window:</b> on, so you can finish logins and 2-step codes yourself.</li>
+          <li><b>Private mode:</b> set a model such as <code>ollama:qwen3.6</code> and turn this on. Claude hands over the whole task and gets only the answer; the pages are read on your computer and never reach Claude.</li>
+          <li><b>Google sign-in:</b> Google blocks sign-in in an automated browser. Sign in once in Chrome with a separate profile folder, then pick that folder as <b>Browser profile folder</b> and turn on <b>Use installed Chrome</b>. <a href="https://github.com/rinshadkk/selfbrowse/blob/main/docs/mcp.md#signing-in-to-google-and-other-strict-sites">How</a></li>
+          <li><b>Close browser when idle:</b> minutes until the browser shuts itself; it reopens on the next request. If you close the window yourself, the next request opens a new one.</li>
+        </ul>
+      </div>
+    </div>
   </div>
 </section>
 

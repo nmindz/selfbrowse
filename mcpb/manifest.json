@@ -1,0 +1,179 @@
+{
+  "manifest_version": "0.4",
+  "name": "selfbrowse",
+  "display_name": "Selfbrowse",
+  "version": "0.5.0",
+  "description": "A private browser for Claude: masks personal data, stays on the sites you allow, and asks before risky clicks.",
+  "long_description": "Selfbrowse gives Claude a real browser that tells the model less. Each page is read as a short numbered list of what can be clicked or typed, not screenshots or raw HTML.\n\n**Protections (on by default):** emails, phones, card numbers and SSNs are masked before the model sees a page, and typed back only on the site they came from. Instruction-like page text is flagged, and buy, pay, delete and send clicks are refused.\n\n**Private mode:** set a model such as `ollama:qwen3.6` and turn on private mode. Claude then hands over whole tasks and gets only the answer back; the pages are read on your computer and never reach Claude.\n\nThe first start downloads Selfbrowse from PyPI. It uses your installed Chrome if Playwright's browser is not there.",
+  "author": {
+    "name": "Rinshad Kayilan Kajahussan",
+    "url": "https://github.com/rinshadkk"
+  },
+  "homepage": "https://selfbrowse.ai",
+  "documentation": "https://selfbrowse.ai/docs/mcp/",
+  "support": "https://github.com/rinshadkk/selfbrowse/issues",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/rinshadkk/selfbrowse"
+  },
+  "icon": "icon.png",
+  "server": {
+    "type": "uv",
+    "entry_point": "src/server.py",
+    "mcp_config": {
+      "command": "uv",
+      "args": [
+        "run",
+        "--directory",
+        "${__dirname}",
+        "src/server.py"
+      ],
+      "env": {
+        "SB_MODEL": "${user_config.model}",
+        "SB_PRIVATE": "${user_config.private_mode}",
+        "SB_PROTECT": "${user_config.protections}",
+        "SB_ALLOW": "${user_config.allowed_sites}",
+        "SB_HEADED": "${user_config.show_browser}",
+        "SB_PROFILE": "${user_config.browser_profile}",
+        "SB_CHROME": "${user_config.use_chrome}",
+        "SB_IDLE": "${user_config.idle_minutes}",
+        "SB_LOCAL": "${user_config.allow_local}",
+        "ANTHROPIC_API_KEY": "${user_config.anthropic_api_key}",
+        "OPENAI_API_KEY": "${user_config.openai_api_key}",
+        "GEMINI_API_KEY": "${user_config.gemini_api_key}"
+      }
+    }
+  },
+  "tools": [
+    {
+      "name": "browse",
+      "description": "Do a whole web task and return only the answer (needs a model)"
+    },
+    {
+      "name": "browser_snapshot",
+      "description": "Read the current page as a numbered list of controls"
+    },
+    {
+      "name": "browser_click",
+      "description": "Click a control by its number"
+    },
+    {
+      "name": "browser_type",
+      "description": "Type into a field by its number"
+    },
+    {
+      "name": "browser_goto",
+      "description": "Open a web address"
+    },
+    {
+      "name": "browser_read",
+      "description": "Read the page's text"
+    }
+  ],
+  "user_config": {
+    "protections": {
+      "type": "boolean",
+      "title": "Protections",
+      "description": "Mask personal data, flag injected instructions and refuse buy, pay, delete and send clicks.",
+      "default": true,
+      "required": false
+    },
+    "show_browser": {
+      "type": "boolean",
+      "title": "Show the browser window",
+      "description": "Needed to finish logins, CAPTCHAs and 2-step codes yourself.",
+      "default": true,
+      "required": false
+    },
+    "allowed_sites": {
+      "type": "string",
+      "title": "Allowed sites",
+      "description": "Comma-separated, e.g. example.com, shop.example.com. Empty means any site.",
+      "default": "",
+      "required": false
+    },
+    "allow_local": {
+      "type": "boolean",
+      "title": "Allow local addresses",
+      "description": "Let the browser open localhost and private-network addresses (e.g. a page you serve for testing, or a router). Off keeps web pages from reaching your computer or network.",
+      "default": false,
+      "required": false
+    },
+    "model": {
+      "type": "string",
+      "title": "Model for the browse tool",
+      "description": "provider:model, e.g. ollama:qwen3.6 (local) or anthropic:claude-haiku-5-5. Empty means Claude drives the browser itself.",
+      "default": "",
+      "required": false
+    },
+    "private_mode": {
+      "type": "boolean",
+      "title": "Private mode",
+      "description": "Offer only the browse tool, so Claude never sees the pages. Needs a model above.",
+      "default": false,
+      "required": false
+    },
+    "browser_profile": {
+      "type": "directory",
+      "title": "Browser profile folder",
+      "description": "Optional. Keeps cookies and logins between runs.",
+      "required": false
+    },
+    "use_chrome": {
+      "type": "boolean",
+      "title": "Use installed Chrome",
+      "description": "Use your Google Chrome instead of the bundled browser. Needed to reuse a Google sign-in: sign in once in Chrome with the profile folder above, then turn this on.",
+      "default": false,
+      "required": false
+    },
+    "idle_minutes": {
+      "type": "number",
+      "title": "Close browser when idle (minutes)",
+      "description": "Close the browser after this many minutes without use; it opens again on the next request. 0 keeps it open.",
+      "default": 0,
+      "min": 0,
+      "max": 1440,
+      "required": false
+    },
+    "anthropic_api_key": {
+      "type": "string",
+      "title": "Anthropic API key",
+      "description": "Only if the model above is an Anthropic model.",
+      "sensitive": true,
+      "required": false
+    },
+    "openai_api_key": {
+      "type": "string",
+      "title": "OpenAI API key",
+      "description": "Only if the model above is an OpenAI model.",
+      "sensitive": true,
+      "required": false
+    },
+    "gemini_api_key": {
+      "type": "string",
+      "title": "Gemini API key",
+      "description": "Only if the model above is a Gemini model.",
+      "sensitive": true,
+      "required": false
+    }
+  },
+  "compatibility": {
+    "platforms": [
+      "darwin",
+      "win32",
+      "linux"
+    ],
+    "runtimes": {
+      "python": ">=3.10"
+    }
+  },
+  "keywords": [
+    "browser",
+    "privacy",
+    "pii-redaction",
+    "guardrails",
+    "web-agent",
+    "playwright"
+  ],
+  "license": "MIT"
+}
