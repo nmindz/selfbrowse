@@ -2,7 +2,7 @@
   "manifest_version": "0.4",
   "name": "selfbrowse",
   "display_name": "Selfbrowse",
-  "version": "0.5.0",
+  "version": "0.5.1",
   "description": "A private browser for Claude: masks personal data, stays on the sites you allow, and asks before risky clicks.",
   "long_description": "Selfbrowse gives Claude a real browser that tells the model less. Each page is read as a short numbered list of what can be clicked or typed, not screenshots or raw HTML.\n\n**Protections (on by default):** emails, phones, card numbers and SSNs are masked before the model sees a page, and typed back only on the site they came from. Instruction-like page text is flagged, and buy, pay, delete and send clicks are refused.\n\n**Private mode:** set a model such as `ollama:qwen3.6` and turn on private mode. Claude then hands over whole tasks and gets only the answer back; the pages are read on your computer and never reach Claude.\n\nThe first start downloads Selfbrowse from PyPI. It uses your installed Chrome if Playwright's browser is not there.",
   "author": {

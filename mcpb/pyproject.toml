@@ -1,8 +1,8 @@
 [project]
 name = "selfbrowse-mcpb"
-version = "0.5.0"
+version = "0.5.1"
 description = "Claude Desktop extension for Selfbrowse"
 requires-python = ">=3.10"
 dependencies = [
-    "selfbrowse[mcp]==0.5.0",
+    "selfbrowse[mcp]==0.5.1",
 ]
