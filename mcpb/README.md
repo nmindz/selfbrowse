@@ -9,6 +9,7 @@ This folder is the [MCP Bundle](https://github.com/modelcontextprotocol/mcpb) fo
 | Protections (on) | `--redact-pii --watch-injection --block-risky` |
 | Show the browser window (on) | `--headed` |
 | Allowed sites | `--allow-domain` for each |
+| Allow local addresses (off) | `--allow-local` |
 | Model for the browse tool | `--model` |
 | Private mode | `--modes task` (starts even without a model; `browse` then says it needs one) |
 | Browser profile folder | `--profile` |

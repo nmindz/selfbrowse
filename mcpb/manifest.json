@@ -37,6 +37,7 @@
         "SB_PROFILE": "${user_config.browser_profile}",
         "SB_CHROME": "${user_config.use_chrome}",
         "SB_IDLE": "${user_config.idle_minutes}",
+        "SB_LOCAL": "${user_config.allow_local}",
         "ANTHROPIC_API_KEY": "${user_config.anthropic_api_key}",
         "OPENAI_API_KEY": "${user_config.openai_api_key}",
         "GEMINI_API_KEY": "${user_config.gemini_api_key}"
@@ -89,6 +90,13 @@
       "title": "Allowed sites",
       "description": "Comma-separated, e.g. example.com, shop.example.com. Empty means any site.",
       "default": "",
+      "required": false
+    },
+    "allow_local": {
+      "type": "boolean",
+      "title": "Allow local addresses",
+      "description": "Let the browser open localhost and private-network addresses (e.g. a page you serve for testing, or a router). Off keeps web pages from reaching your computer or network.",
+      "default": false,
       "required": false
     },
     "model": {

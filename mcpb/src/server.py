@@ -37,6 +37,8 @@ def build_args() -> list[str]:
     for site in _get("SB_ALLOW").replace(" ", ",").split(","):
         if site:
             args += ["--allow-domain", site]
+    if _on("SB_LOCAL"):
+        args.append("--allow-local")
     if _on("SB_HEADED"):
         args.append("--headed")
     profile = _get("SB_PROFILE")
