@@ -38,6 +38,7 @@
         "SB_CHROME": "${user_config.use_chrome}",
         "SB_IDLE": "${user_config.idle_minutes}",
         "SB_LOCAL": "${user_config.allow_local}",
+        "SB_PASSPORT_ANY": "${user_config.mask_all_passport_numbers}",
         "ANTHROPIC_API_KEY": "${user_config.anthropic_api_key}",
         "OPENAI_API_KEY": "${user_config.openai_api_key}",
         "GEMINI_API_KEY": "${user_config.gemini_api_key}"
@@ -76,6 +77,13 @@
       "title": "Protections",
       "description": "Mask personal data, flag injected instructions and refuse buy, pay, delete and send clicks.",
       "default": true,
+      "required": false
+    },
+    "mask_all_passport_numbers": {
+      "type": "boolean",
+      "title": "Mask every passport-shaped number",
+      "description": "Also mask numbers that look like a passport number when no passport label is near them. Safer for passports, but booking references and order numbers of the same shape are hidden too.",
+      "default": false,
       "required": false
     },
     "show_browser": {

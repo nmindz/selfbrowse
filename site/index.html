@@ -662,6 +662,7 @@ selfbrowse --no-learn "..."</code></pre>
         <p class="code-cap">Settings</p>
         <ul class="get-steps">
           <li><b>Allowed sites:</b> keep Claude on the sites you list.</li>
+          <li><b>Mask every passport-shaped number:</b> off by default. Protections already mask a passport number next to a passport label; this also masks ones with no label, at the cost of hiding look-alike booking and order codes.</li>
           <li><b>Allow local addresses:</b> off by default. Turn it on to test a page you serve on <code>localhost</code>.</li>
           <li><b>Show the browser window:</b> on, so you can finish logins and 2-step codes yourself.</li>
           <li><b>Private mode:</b> set a model such as <code>ollama:qwen3.6</code> and turn this on. Claude hands over the whole task and gets only the answer; the pages are read on your computer and never reach Claude.</li>
