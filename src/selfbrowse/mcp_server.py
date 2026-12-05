@@ -399,7 +399,7 @@ def parse_args(argv: list[str] | None = None) -> ServerConfig:
     g.add_argument("--allow-domain", action="append", default=[], metavar="DOMAIN", help="only visit these sites (repeatable)")
     g.add_argument("--block-domain", action="append", default=[], metavar="DOMAIN", help="never visit these sites (repeatable)")
     g.add_argument("--block-risky", action="store_true", help="refuse buy/pay/delete/send/sign-out clicks (there is nobody to ask here)")
-    g.add_argument("--redact-pii", action="store_true", help="mask emails, phones, SSNs, cards in page text")
+    g.add_argument("--redact-pii", action="store_true", help="mask emails, phones, SSNs, cards and labelled passport numbers in page text")
     g.add_argument("--redact-presidio", action="store_true",
                    help="also mask names and other personal data with Microsoft Presidio (needs selfbrowse[presidio])")
     g.add_argument("--presidio-entities", default="", metavar="LIST", help="Presidio entities to mask, comma-separated")

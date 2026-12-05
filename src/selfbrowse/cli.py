@@ -52,7 +52,7 @@ def main(argv: list[str] | None = None) -> int:
                    help="let the agent open addresses on this computer or a private network (localhost, 192.168.x.x, ...). "
                         "Without it, only hosts named in the task or given with --allow-domain")
     r.add_argument("--confirm-risky", action="store_true", help="ask before buy/pay/delete/send/sign-out clicks")
-    r.add_argument("--redact-pii", action="store_true", help="mask emails, phones, SSNs, cards in page text sent to the model")
+    r.add_argument("--redact-pii", action="store_true", help="mask emails, phones, SSNs, cards and labelled passport numbers in page text sent to the model")
     r.add_argument("--redact-presidio", action="store_true",
                    help="also mask names and other personal data with Microsoft Presidio (needs selfbrowse[presidio])")
     r.add_argument("--presidio-entities", default="", metavar="LIST",

@@ -29,7 +29,7 @@ import sys
 from dataclasses import dataclass, field
 from typing import Any, Callable
 
-from selfbrowse.guardrails import _CARD, _EMAIL, _PHONE, _SSN, _luhn, PresidioRedact, _LABELS
+from selfbrowse.guardrails import _CARD, _EMAIL, _PASSPORT, _PHONE, _SSN, _luhn, PresidioRedact, _LABELS
 from selfbrowse.llm.base import LLMError
 
 MODES = ("always", "when_flagged")
@@ -144,8 +144,10 @@ class Detector:
                 found.setdefault(("card", m.group(0)), ("card", "card number", m.group(0)))
         for m in _SSN.finditer(text):
             found.setdefault(("ssn", m.group(0)), ("ssn", "social security number", m.group(0)))
+        for m in _PASSPORT.finditer(text):
+            found.setdefault(("passport", m.group(1)), ("passport", "passport number", m.group(1)))
         for m in _PHONE.finditer(text):
-            if not any(m.group(0) in k[1] for k in found if k[0] in ("card", "ssn", "secret")):
+            if not any(m.group(0) in k[1] for k in found if k[0] in ("card", "ssn", "passport", "secret")):
                 found.setdefault(("phone", m.group(0)), ("phone", "phone number", m.group(0)))
         for m in _EMAIL.finditer(text):
             found.setdefault(("email", m.group(0)), ("email", "email address", m.group(0)))

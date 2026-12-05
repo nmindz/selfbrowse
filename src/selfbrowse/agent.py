@@ -129,8 +129,8 @@ class BrowseAgent:
             names, or on a site of an ``AllowedDomains`` guardrail. Off by default here; the command line and the MCP
             server turn it on. ``sensitive_sites={"NAME": "*"}`` lets one secret be typed anywhere.
         review_payload: stop and review the exact request before each model call. ``"always"``: every call stops.
-            ``"when_flagged"`` (or ``True``): only when something looks personal (emails, phones, SSNs, cards, your
-            ``sensitive`` values, and names too if Presidio is installed). Off by default. See :mod:`selfbrowse.review`.
+            ``"when_flagged"`` (or ``True``): only when something looks personal (emails, phones, SSNs, cards,
+            passport numbers, your ``sensitive`` values, and names too if Presidio is installed). Off by default. See :mod:`selfbrowse.review`.
         on_review: ``callable(PayloadReview) -> "send" | "redact" | "stop"`` that decides. Default: ask in the
             terminal (and stop when there is no terminal). ``True`` also means send; ``False`` or anything else stops.
         restore_answer: put the real values back into the final answer you get (default True; the model

@@ -341,12 +341,27 @@ _CARD = re.compile(r"(?<![\d-])(?:\d[ \-]?){12,18}\d(?![\d-])")
 _SSN = re.compile(r"(?<!\d)\d{3}-\d{2}-\d{4}(?!\d)")
 _PHONE = re.compile(r"(?<!\d)(?:\+?1[\s.\-]?)?(?:\(\d{3}\)\s?|\d{3}[\s.\-])\d{3}[\s.\-]\d{4}(?!\d)")
 _EMAIL = re.compile(r"[A-Za-z0-9._%+\-]+@[A-Za-z0-9.\-]+\.[A-Za-z]{2,}")
+# A passport number on its own looks like any order or reference code, so it is only masked right after a
+# passport label: "Passport No.: N9003156", "passport# 123456789", the label on one line and the number on the
+# next, or a filled form field whose label names the passport. The number is 7 to 9 capital letters and digits with at least one digit, which covers the US, India, UK,
+# EU, Canada, Australia, China and most other formats, plus India's "X12 34567" written with a space.
+_PASSPORT = re.compile(
+    r"(?i:\b(?:passports?|pasaportes?|passeports?|passaport[oi]|reisep[aä]sse?))"
+    r"(?i:\s*(?:no\.?|nr\.?|num(?:ber|\.)?|#|id))?"
+    r"(?:\s*\([^()\n]{1,24}\))?"                     # a short note: "Passport no. (if any)", "(as shown)"
+    # either plain text between label and number, or a form field in the page view: #3 textbox "Passport number"
+    # (focused, value="N9003156")
+    r"(?:[\s:#.\-=|*]{0,12}|\*?\"\s*\((?:[^()\"]{1,40},\s*)*value=\")"
+    r"\b((?=[A-Z]{0,8}\d)[A-Z0-9]{7,9}|[A-Z]\d{2}\s\d{5})\b"
+)
 
 
 class RedactPII(Guardrail):
     """
-    Mask emails, phone numbers, US SSNs and card numbers (Luhn-checked) in page text before the
-    model sees them. Names and addresses are NOT detected. Redacted values cannot be used by the
+    Mask emails, phone numbers, US SSNs, card numbers (Luhn-checked) and passport numbers in page text
+    before the model sees them. A passport number is only recognised right after a passport label
+    ("Passport No.: N9003156"), because on its own it looks like any reference code. Names and
+    addresses are NOT detected. Redacted values cannot be used by the
     model, so a task like "find the contact email" needs ``kinds`` without ``"email"``.
 
     Values are masked with placeholders like ``<EMAIL_1>``, and Selfbrowse types the real value back
@@ -354,7 +369,7 @@ class RedactPII(Guardrail):
     ``restore=False`` masks for good as ``[email]``: nothing keeps the value and the model cannot type it.
     """
 
-    ALL = ("card", "ssn", "phone", "email")
+    ALL = ("card", "ssn", "phone", "email", "passport")
 
     def __init__(self, kinds: tuple[str, ...] = ALL, *, restore: bool = True) -> None:
         unknown = set(kinds) - set(self.ALL)
@@ -368,6 +383,10 @@ class RedactPII(Guardrail):
         return self.vault.mint(kind, value, url) if self.vault else f"[{kind}]"
 
     def on_page(self, text: str, url: str) -> str:
+        if "passport" in self.kinds:
+            def passport(m: re.Match) -> str:
+                return m.group(0)[:m.start(1) - m.start(0)] + self._mask("passport", m.group(1), url)
+            text = _PASSPORT.sub(passport, text)
         if "card" in self.kinds:
             def card(m: re.Match) -> str:
                 digits = re.sub(r"\D", "", m.group(0))

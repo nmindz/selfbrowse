@@ -23,7 +23,7 @@ The safety features are summarised in [Safe browsing](safe-browsing.md), which a
 | Risky-click approval | Asks before buy, pay, delete, send and sign-out clicks; blocks them when nobody can answer | [Guardrails](guardrails.md) |
 | Injection watch | Flags page text that tries to give the agent orders | [Guardrails](guardrails.md) |
 | Budgets | Stops a run past a token or time limit | [Guardrails](guardrails.md) |
-| Personal data hidden from the model | Emails, phones, cards and (with Presidio) names become `<EMAIL_1>`-style placeholders; the real value is typed back on the same site | [Personal data](personal-data.md) |
+| Personal data hidden from the model | Emails, phones, cards, passport numbers and (with Presidio) names become `<EMAIL_1>`-style placeholders; the real value is typed back on the same site | [Personal data](personal-data.md) |
 | Secrets | Passwords are given by name and filled in at the keyboard on the site you tie them to (`--secret-site`); the model never sees them | [Passwords and secrets](secrets.md) |
 
 ## Seeing what happened

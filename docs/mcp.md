@@ -36,7 +36,7 @@ Starting `selfbrowse-mcp` with no flags turns on only the fixed protections: web
 
 | To get | Add |
 |---|---|
-| Emails, phones, SSNs and cards masked | `--redact-pii` (and `--redact-presidio` for names) |
+| Emails, phones, SSNs, cards and passport numbers masked | `--redact-pii` (and `--redact-presidio` for names) |
 | Warnings about instruction-like page text | `--watch-injection` |
 | Risky clicks (Buy, Pay, Delete, Send, sign-out) refused | `--block-risky` |
 | Only the sites you name | `--allow-domain example.com` (repeat for more) |
