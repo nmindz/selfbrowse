@@ -34,6 +34,12 @@ def build_args() -> list[str]:
         args += ["--modes", "task"]
     if _on("SB_PROTECT"):
         args += ["--redact-pii", "--watch-injection", "--block-risky"]
+    if _on("SB_PASSPORT_ANY"):
+        if _supports_pii_kinds():
+            args += ["--pii-kinds", "all,passport_any"]
+        else:
+            print("warning: masking every passport-shaped number needs selfbrowse 0.5.1 or later; ignoring the setting.",
+                  file=sys.stderr)
     for site in _get("SB_ALLOW").replace(" ", ",").split(","):
         if site:
             args += ["--allow-domain", site]
@@ -61,6 +67,14 @@ def _minutes(value: str) -> float:
         return max(float(value), 0.0)
     except ValueError:
         return 0.0
+
+
+def _supports_pii_kinds() -> bool:
+    try:
+        from selfbrowse import guardrails
+    except ImportError:
+        return False
+    return hasattr(guardrails, "pii_kinds_from")
 
 
 def _supports_idle_close() -> bool:
