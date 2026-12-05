@@ -143,4 +143,21 @@ Things to know:
 - **No terminal hand-off.** Stdout carries the protocol. When a CAPTCHA or login needs a person, the tool result says so; start the server with `--headed` so there is a window to finish it in.
 - **Secrets:** set `SELFBROWSE_SECRET_<name>` in the server's environment; the assistant writes `<secret:name>` and never sees the value. Say which site each one belongs to with `--secret-site NAME=example.com`. Without that, `browser_type` types a secret only with `--allow-domain`, and `browse` only on a site its task names or one on the allow list. A task here is written by the calling assistant, so tie anything that matters.
 - **One browser per server.** Task mode and step mode share it, so a `browse` run starts from the page your step tools left open.
+- **Closing the window is fine.** The browser opens on the first tool call and stays open between calls, so tabs and logins carry over. If you close the window, the next call opens a fresh browser and the tool result says so. Tabs are gone; logins come back only if you set `--profile`.
+- **`--idle-close MINUTES`** closes the browser after that many minutes without a tool call, and the next call opens it again. Off by default. Use it with `--profile` so you stay signed in.
 - Only `mcp` 2.x was tested. Selfbrowse also tries the 1.x import, but that path is untested.
+
+## Signing in to Google (and other strict sites)
+
+Google refuses to sign in a browser it sees being driven by automation ("This browser or app may not be secure"). Typing the password in the window does not help. Sign in once yourself, outside Selfbrowse, in a real Chrome with its own profile folder, then let Selfbrowse reuse that folder:
+
+1. Quit any Selfbrowse server (and Claude Desktop, if it runs the extension) so the folder is not in use.
+2. Open Chrome with a separate profile folder and sign in. On a Mac:
+   ```bash
+   "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome" --user-data-dir="$HOME/selfbrowse-chrome"
+   ```
+   On Windows: `"C:\Program Files\Google\Chrome\Application\chrome.exe" --user-data-dir="%USERPROFILE%\selfbrowse-chrome"`. Quit Chrome when you are signed in.
+3. Start Selfbrowse with real Chrome and that folder: `selfbrowse-mcp --channel chrome --profile ~/selfbrowse-chrome --headed`. In the Claude Desktop extension, turn on **Use installed Chrome** and pick the folder as **Browser profile**.
+
+`--channel chrome` matters: Chrome encrypts the saved login with its own key, which the bundled Chromium cannot read. Use a separate folder, not your everyday Chrome profile: Chrome does not allow automation of its default profile, and the agent should only see the accounts you signed in for it.
+

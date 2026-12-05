@@ -170,7 +170,7 @@ def test_browse_without_a_model_says_how_to_fix_it(served):
         async with Client(served(ServerConfig())) as c:
             return await call(c, "browse", task="anything")
     res = run(go())
-    assert res.is_error and "--model" in text_of(res)
+    assert res.is_error and "--model" in text_of(res) and "Model setting" in text_of(res)
 
 
 def test_parse_args_reads_flags_and_secret_env(monkeypatch):
@@ -260,3 +260,40 @@ def test_upload_and_drag_through_the_server(served, site, tmp_path):
     assert 'attached "cv.txt"' in ok
     assert bad.is_error and "not a file you may upload" in text_of(bad)
     assert "dragged #" in moved
+
+
+def test_a_closed_window_is_reopened_on_the_next_call(served, site):
+    async def go():
+        server = served()
+        session = server.selfbrowse_session
+        async with Client(server) as c:
+            await call(c, "browser_goto", url=site("form.html"))
+            await session.run(lambda: session._browser._context.close())      # what closing the window does
+            snap = text_of(await call(c, "browser_snapshot"))
+            assert "window was closed, so a new one was opened" in snap and "Error" not in snap
+            out = text_of(await call(c, "browser_goto", url=site("form.html")))
+            assert 'combobox "Country"' in out and "window was closed" not in out      # told once
+    run(go())
+
+
+def test_idle_close_shuts_the_browser_and_the_next_call_reopens_it(served, site):
+    async def go():
+        server = served(idle_close=0.003)                                    # about 0.2 s
+        session = server.selfbrowse_session
+        async with Client(server) as c:
+            await call(c, "browser_goto", url=site("form.html"))
+            assert session._opened
+            for _ in range(100):
+                await asyncio.sleep(0.05)
+                if not session._opened:
+                    break
+            assert not session._opened and not session._browser.is_alive()
+            snap = text_of(await call(c, "browser_snapshot"))
+            assert "closed itself after" in snap and "sign in again" in snap
+            assert session._opened and session._browser.is_alive()
+    run(go())
+
+
+def test_no_idle_close_by_default():
+    assert ServerConfig().idle_close == 0 and parse_args([]).idle_close == 0
+    assert parse_args(["--idle-close", "10"]).idle_close == 10

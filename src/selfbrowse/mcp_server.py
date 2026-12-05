@@ -21,6 +21,8 @@ import asyncio
 import os
 import re
 import sys
+import threading
+import time
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass, field
 from typing import Any, Callable
@@ -73,6 +75,7 @@ class ServerConfig:
     permissions: list[str] = field(default_factory=list)
     dialogs: str = "auto"
     home: str | None = None
+    idle_close: float = 0                 # minutes without a tool call before the browser closes (0: never)
     _shared: dict = field(default_factory=dict, repr=False)   # guardrails that are costly to build
     allow_local: bool = False             # addresses on this computer or a private network
     llm: Any = None                       # a ready-made model object (tests, embedding); wins over ``model``
@@ -104,19 +107,65 @@ class BrowserSession:
         self._browser = browser
         self._pool = ThreadPoolExecutor(max_workers=1, thread_name_prefix="selfbrowse")
         self.guards = gr.Guards(cfg.guards(with_budget=False))
+        self._opened = False             # the browser was started and has not been closed by us since
+        self._notice = ""                # told to the model with the next page list
+        self._last_used = time.monotonic()
+        self._busy = 0
+        self._stopped = threading.Event()
+        if cfg.idle_close > 0:
+            threading.Thread(target=self._watch_idle, name="selfbrowse-idle", daemon=True).start()
 
     async def run(self, fn: Callable[..., Any], *args: Any) -> Any:
-        return await asyncio.get_running_loop().run_in_executor(self._pool, lambda: fn(*args))
+        def call() -> Any:
+            self._busy += 1
+            self._last_used = time.monotonic()
+            try:
+                return fn(*args)
+            finally:
+                self._busy -= 1
+                self._last_used = time.monotonic()
+        return await asyncio.get_running_loop().run_in_executor(self._pool, call)
 
     def close(self) -> None:
+        self._stopped.set()
+
         def _close() -> None:
             if self._browser is not None:
                 self._browser.close()
                 self._browser = None
+            self._opened = False
         try:
             self._pool.submit(_close).result(timeout=20)
         finally:
             self._pool.shutdown(wait=False)
+
+    # idle close: a watcher thread only asks; the closing happens on the worker thread, after any running call
+    def _watch_idle(self) -> None:
+        limit = self.cfg.idle_close * 60
+        while not self._stopped.wait(min(30.0, max(limit / 4, 0.05))):
+            if self._opened and not self._busy and time.monotonic() - self._last_used >= limit:
+                try:
+                    self._pool.submit(self._close_if_idle)
+                except RuntimeError:                       # the pool is shutting down
+                    return
+
+    def _close_if_idle(self) -> None:
+        if not self._opened or self._busy > 1 or time.monotonic() - self._last_used < self.cfg.idle_close * 60:
+            return                                         # a tool call came in since the watcher looked
+        try:
+            self._browser.close()
+        except Exception:
+            pass
+        self._opened = False
+        mins = f"{self.cfg.idle_close:g}"
+        self._notice = (f"[The browser closed itself after {mins} idle minute{'s' if mins != '1' else ''} and was "
+                        f"opened again for this call. Earlier tabs are gone{self._login_note()}.]")
+
+    def _login_note(self) -> str:
+        if self.cfg.cdp_url or self.cfg.cloud:
+            return ""
+        return "; logins saved in the browser profile are kept" if self.cfg.profile else \
+            "; sites will ask you to sign in again (set a browser profile to keep logins)"
 
     # ── everything below runs on the worker thread ──────────────────────────────────
     @property
@@ -129,7 +178,16 @@ class BrowserSession:
                                    region=c.cloud_region, identifier=c.cloud_browser)
             self._browser = Browser(headless=not c.headed, channel=c.channel, user_data_dir=None if remote else c.profile,
                                    stealth=c.stealth, permissions=c.permissions, dialogs=c.dialogs, **remote)
+        elif self._opened and not getattr(self._browser, "is_alive", lambda: True)():
+            # the person closed the window (or the browser crashed): open a fresh one instead of failing every call
+            try:
+                self._browser.close()
+            except Exception:
+                pass
+            self._notice = ("[The browser window was closed, so a new one was opened for this call. Earlier tabs are "
+                            f"gone{self._login_note()}.]")
         self._browser.start()
+        self._opened = True
         self._browser.on_dialog = self.veto_dialog       # a task run may have pointed it elsewhere
         return self._browser
 
@@ -142,6 +200,8 @@ class BrowserSession:
         b = self.browser
         snap = b.snapshot()
         text = snap.text
+        if self._notice:
+            text, self._notice = f"{self._notice}\n{text}", ""
         if self.cfg.page_text:
             on_screen = b.visible_text(self.cfg.page_text)
             if on_screen:
@@ -208,7 +268,8 @@ class BrowserSession:
             result = landed or self.guards.page(result, b_url(self.browser))
         except Exception as exc:                              # a failed action is feedback, not a crash
             msg = str(exc).splitlines()[0][:200] if str(exc) else type(exc).__name__
-            return f"Error: {msg}"
+            notice, self._notice = self._notice, ""
+            return f"{notice}\nError: {msg}" if notice else f"Error: {msg}"
         return f"{result}\n--- page ---\n{self.state()}"
 
     def substitute_secrets(self, text: str) -> str:
@@ -255,8 +316,9 @@ def create_server(cfg: ServerConfig | None = None, *, browser: Any = None) -> An
             """Do a whole task in a real browser and return the answer. Selfbrowse runs its own model, so you do not
             see the pages. Say what to do and what to report, e.g. "Open example.com and tell me the heading"."""
             if not (cfg.llm or cfg.model):
-                raise ToolError("browse needs a model: start the server with --model provider:model "
-                                   "(for example ollama:qwen3.6 or anthropic:claude-haiku-4-5).")
+                raise ToolError("browse needs a model to read the pages. Set one in the Model setting of the Selfbrowse "
+                                "extension in Claude Desktop, or start the server with --model provider:model "
+                                "(for example ollama:qwen3.6 or anthropic:claude-haiku-4-5).")
             r = await session.run(session.run_task, task, max_steps or cfg.max_steps)
             meta = f"[{r['steps']} steps, {r['calls']} model calls, {r['tokens']} tokens, now at {r['url']}]"
             if not r["success"]:
@@ -380,6 +442,8 @@ def parse_args(argv: list[str] | None = None) -> ServerConfig:
     p.add_argument("--headed", action="store_true", help="show the browser window (needed to get past a CAPTCHA yourself)")
     p.add_argument("--channel", help="use an installed browser: chrome or msedge")
     p.add_argument("--profile", help="folder to keep cookies and logins between runs")
+    p.add_argument("--idle-close", type=float, default=0, metavar="MINUTES",
+                   help="close the browser after MINUTES without a tool call; the next call opens it again (default: never)")
     p.add_argument("--stealth", action="store_true", help="use Patchright to reduce bot detection")
     p.add_argument("--cdp-url", metavar="URL", default=os.environ.get("SELFBROWSE_CDP_URL"),
                    help="attach to a running browser over CDP (wss://... from a cloud provider) instead of launching one")
@@ -434,7 +498,7 @@ def parse_args(argv: list[str] | None = None) -> ServerConfig:
         presidio_entities=[x.strip() for x in a.presidio_entities.split(",") if x.strip()], presidio_model=a.presidio_model, max_tokens=a.max_tokens, max_seconds=a.max_seconds,
         max_steps=a.max_steps, learn=not a.no_learn, page_text=a.page_text, modes=modes, secrets=secrets, files=list(a.file),
         permissions=[x.strip() for x in a.permissions.split(",") if x.strip()], dialogs=a.dialogs, allow_local=a.allow_local,
-        home=os.environ.get("SELFBROWSE_HOME"))
+        home=os.environ.get("SELFBROWSE_HOME"), idle_close=max(a.idle_close, 0))
 
 
 def main(argv: list[str] | None = None) -> int:
