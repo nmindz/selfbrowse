@@ -132,7 +132,7 @@ PAGE = (b"<!doctype html><title>Live</title><button onclick=\"location.hash='cli
 @pytest.fixture(scope="module")
 def page_url():
     """A local page with one big button. Selfbrowse refuses data: pages, so the tests serve it over http."""
-    from http.server import BaseHTTPRequestHandler, HTTPServer
+    from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
     import threading
 
     class Handler(BaseHTTPRequestHandler):
@@ -145,7 +145,7 @@ def page_url():
         def log_message(self, *a):
             pass
 
-    srv = HTTPServer(("127.0.0.1", 0), Handler)
+    srv = ThreadingHTTPServer(("127.0.0.1", 0), Handler)
     threading.Thread(target=srv.serve_forever, daemon=True).start()
     yield f"http://127.0.0.1:{srv.server_port}/"
     srv.shutdown()

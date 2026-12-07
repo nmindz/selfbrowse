@@ -7,13 +7,17 @@ from __future__ import annotations
 
 import atexit
 import os
+import re
 import shutil
+import signal
 import subprocess
 import sys
 import tempfile
 import time
 from dataclasses import dataclass, field
 from pathlib import Path
+
+_POSIX = os.name == "posix"
 
 _MAC_APPS = {
     "chrome": ["Google Chrome.app/Contents/MacOS/Google Chrome"],
@@ -98,6 +102,36 @@ class Launched:
     temp_dir: Path | None = None                     # removed on stop: the throwaway profile and the browser's log
     log_path: Path | None = None
     stopped: bool = field(default=False, init=False)
+    started: float = field(default_factory=time.time)  # Chrome's scratch files from before this are not ours to sweep
+    watcher: subprocess.Popen | None = None          # ends Chrome's process group if this process dies without stop()
+
+
+# Runs beside Chrome. Its stdin is a pipe only this process writes to: the pipe closes when this process exits by any
+# means (even SIGKILL, which skips atexit), and then the watcher ends Chrome's whole process group, helpers included,
+# and removes the run's temp folder.
+_WATCHER = """
+import os, shutil, signal, sys, time
+group, folder = int(sys.argv[1]), sys.argv[2]
+sys.stdin.buffer.read()
+def gone():
+    try:
+        os.killpg(group, 0)
+    except ProcessLookupError:
+        return True
+    return False
+for sig in (signal.SIGTERM, signal.SIGKILL):
+    if gone():
+        break
+    try:
+        os.killpg(group, sig)
+    except ProcessLookupError:
+        break
+    for _ in range(30):
+        if gone():
+            break
+        time.sleep(0.1)
+shutil.rmtree(folder, ignore_errors=True)
+"""
 
 
 def launch(executable: str, *, headless: bool, user_data_dir: Path | None, window: tuple[int, int],
@@ -108,14 +142,26 @@ def launch(executable: str, *, headless: bool, user_data_dir: Path | None, windo
     port_file = profile / "DevToolsActivePort"
     port_file.unlink(missing_ok=True)                # a stale one from an earlier run points at a dead port
     log_path = temp_dir / "browser.log"
+    scratch = temp_dir / "tmp"                       # Linux Chrome writes its scratch files to TMPDIR: keep them in here
+    scratch.mkdir()
+    env = dict(os.environ)
+    # Chrome puts a Unix socket at TMPDIR/org.chromium.Chromium.XXXXXX/SingletonSocket and will not start if that path
+    # passes the 108-byte socket limit; with a very deep temp folder it keeps its own default instead.
+    if len(str(scratch)) + len("/org.chromium.Chromium.XXXXXX/SingletonSocket") < 100:
+        env.update(TMPDIR=str(scratch), TMP=str(scratch), TEMP=str(scratch))
     cmd = [executable, *chrome_args(user_data_dir=profile, headless=headless, window=window, extra=extra_args), "about:blank"]
     with open(log_path, "wb") as log:
         try:
-            proc = subprocess.Popen(cmd, stdin=subprocess.DEVNULL, stdout=log, stderr=log)
+            proc = subprocess.Popen(cmd, stdin=subprocess.DEVNULL, stdout=log, stderr=log, env=env,
+                                    start_new_session=_POSIX)   # its own process group, so stop() reaches the helpers
         except OSError as exc:
             shutil.rmtree(temp_dir, ignore_errors=True)
             raise LaunchError(f"Could not start {executable}: {exc}") from None
     launched = Launched(proc, "", profile, temp_dir, log_path)
+    if _POSIX:
+        launched.watcher = subprocess.Popen([sys.executable, "-c", _WATCHER, str(proc.pid), str(temp_dir)],
+                                            stdin=subprocess.PIPE, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+                                            start_new_session=True)
     _LIVE.add(launched)
     deadline = time.monotonic() + timeout
     while time.monotonic() < deadline:
@@ -148,14 +194,66 @@ def stop(launched: Launched, timeout: float = 5.0, graceful: bool = True) -> Non
         try:
             proc.wait(timeout if graceful else 0.01)  # after Browser.close it usually exits on its own
         except subprocess.TimeoutExpired:
-            proc.terminate()
+            _signal_group(proc, hard=False)
             try:
                 proc.wait(timeout)
             except subprocess.TimeoutExpired:
-                proc.kill()
+                _signal_group(proc, hard=True)
                 proc.wait(timeout)
+    _signal_group(proc, hard=True)                   # helpers that outlived the main process
+    if launched.watcher is not None:
+        launched.watcher.kill()                      # Chrome is gone: the watcher has nothing left to do
+        launched.watcher.wait()
+        launched.watcher.stdin.close()
     if launched.temp_dir:
         shutil.rmtree(launched.temp_dir, ignore_errors=True)
+    if (system_temp := _darwin_temp_dir()) is not None:
+        sweep_chrome_scratch(system_temp, since=launched.started - 2)   # a headed window writes some at once
+
+
+def _signal_group(proc: subprocess.Popen, *, hard: bool) -> None:
+    """Signal Chrome and every helper it started (its process group on POSIX)."""
+    try:
+        if _POSIX:
+            os.killpg(proc.pid, signal.SIGKILL if hard else signal.SIGTERM)
+        elif proc.poll() is None:
+            proc.kill() if hard else proc.terminate()
+    except (ProcessLookupError, PermissionError):
+        pass                                         # already gone
+
+
+# macOS Chrome ignores TMPDIR and leaves these in the per-user temp folder after https pages and headed windows.
+_SCRATCH = re.compile(r"^\.com\.google\.Chrome\.[A-Za-z0-9]{6}$")
+
+
+def _darwin_temp_dir() -> Path | None:
+    if sys.platform != "darwin":
+        return None
+    try:
+        out = subprocess.run(["getconf", "DARWIN_USER_TEMP_DIR"], capture_output=True, text=True, timeout=5).stdout.strip()
+    except (OSError, subprocess.SubprocessError):
+        return None
+    return Path(out) if out else None
+
+
+def sweep_chrome_scratch(folder: Path, since: float) -> None:
+    """Delete Chrome scratch files in ``folder`` made at or after ``since`` that no process holds open, so a Chrome the
+    person is running keeps everything it is using."""
+    try:
+        folder = folder.resolve()                    # lsof prints real paths (/private/var/... on macOS)
+        found = [p for p in folder.iterdir() if _SCRATCH.match(p.name) and p.stat().st_mtime >= since]
+    except OSError:
+        return
+    if not found:
+        return
+    try:
+        out = subprocess.run(["lsof", "-Fn", "--", *map(str, found)], capture_output=True, text=True, timeout=10).stdout
+    except (OSError, subprocess.SubprocessError):
+        return                                       # cannot tell what is in use: leave everything
+    held = {line[1:] for line in out.splitlines() if line.startswith("n")}
+    for path in found:
+        if str(path) not in held:
+            path.unlink(missing_ok=True)
 
 
 _LIVE: set[Launched] = set()

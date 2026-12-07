@@ -31,6 +31,11 @@ class ContextLost(CDPError):
     """The frame navigated or closed while the command ran; a retry runs on the new document."""
 
 
+class CommandTimeout(CDPError):
+    """No reply in time. A tab holds every command while a cross-site navigation is pending, so a slow site looks
+    like this until its new document arrives."""
+
+
 class Connection:
     def __init__(self, url: str, headers: "dict[str, str] | None" = None, open_timeout: float = 30.0,
                  command_timeout: float = 30.0) -> None:
@@ -69,7 +74,7 @@ class Connection:
             return fut.result(timeout if timeout is not None else self.command_timeout)
         except FutureTimeout:
             self._pending.pop(msg_id, None)
-            raise CDPError(f"{method}: no reply from the browser in time.") from None
+            raise CommandTimeout(f"{method}: no reply from the browser in time.") from None
 
 
     def post(self, method: str, params: "dict[str, Any] | None" = None, session: str | None = None) -> None:

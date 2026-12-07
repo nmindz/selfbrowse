@@ -21,7 +21,7 @@ from pathlib import Path
 from typing import Any, Callable
 from urllib.parse import urlparse
 
-from .cdp.connection import CDPError, Connection, ContextLost, Session
+from .cdp.connection import CDPError, CommandTimeout, Connection, ContextLost, Session
 from .cdp.context import Context
 from .cdp.launch import LaunchError, Launched, find_browser, launch, stop
 from .cdp.page import Frame, Page
@@ -499,6 +499,10 @@ class BrowserError(RuntimeError):
     pass
 
 
+class PageNotResponding(BrowserError):
+    """The tab did not answer in time, usually because a new page has been requested and has not arrived yet."""
+
+
 @dataclass
 class Snapshot:
     text: str                                   # what the model reads
@@ -602,6 +606,7 @@ class Browser:
         self._elements: list[dict[str, Any]] = []
         self._click_point: tuple[str, int, int] | None = None   # (url, x, y) of the last click: where a dropdown may have opened
         self._frames: list[Frame] = []                  # frames the latest snapshot read; el["frame"] indexes this
+        self._stuck: Page | None = None                 # a tab that did not answer while its new page was on the way
 
     # ── lifecycle ──────────────────────────────────────────────────────────────────
     def start(self) -> "Browser":
@@ -708,23 +713,25 @@ class Browser:
         return self._conn.alive and bool(self._ctx.open_pages())
 
     def close(self) -> None:
-        if self._ctx is not None:
-            self._videos = self._ctx.stop_recording()
-        if self._conn is not None:
-            if self._launched is not None:             # a remote browser is not ours to close; dropping the connection is enough
+        try:
+            if self._ctx is not None:
+                self._videos = self._ctx.stop_recording()
+            if self._conn is not None:
+                if self._launched is not None:         # a remote browser is not ours to close; dropping the connection is enough
+                    try:
+                        self._conn.send("Browser.close", timeout=5)
+                    except CDPError:
+                        pass
+                self._conn.close()
+        finally:                                       # whatever failed above, the browser process and its files go
+            if self._launched is not None:
+                stop(self._launched)
+            if self.cloud:
                 try:
-                    self._conn.send("Browser.close", timeout=5)
-                except CDPError:
+                    self.cloud.close()
+                except Exception:
                     pass
-            self._conn.close()
-        if self._launched is not None:
-            stop(self._launched)
-        if self.cloud:
-            try:
-                self.cloud.close()
-            except Exception:
-                pass
-        self._conn = self._ctx = self._launched = self._page = None
+            self._conn = self._ctx = self._launched = self._page = None
 
     def __enter__(self) -> "Browser":
         return self.start()
@@ -845,7 +852,13 @@ class Browser:
     def snapshot(self) -> Snapshot:
         """Numbered list of what is clickable or typeable in the current viewport (frames and shadow DOM included)."""
         near = self._click_point if self._click_point and self._click_point[0] == self.page.url else None
-        data = self._eval(_SNAPSHOT_JS, {"max": self.max_elements, "near": list(near[1:]) if near else None, "dnd": self._dnd_token})
+        try:
+            data = self._eval(_SNAPSHOT_JS, {"max": self.max_elements, "near": list(near[1:]) if near else None, "dnd": self._dnd_token})
+        except PageNotResponding as exc:
+            self._elements, self._frames = [], []
+            text = (f"[{self.page.url}]\n[the page is still loading: {exc}. Call wait to give it more time, "
+                    "or go back and try something else]")
+            return Snapshot(text, [], self.page.url, "")
         page = self.page
         items = [dict(i, frame=0, lx=i["cx"], ly=i["cy"]) for i in data["items"]]
         total = data["total"]
@@ -1005,7 +1018,10 @@ class Browser:
 
         whole=True reads the entire page, not only the part in view (still limited to max_chars)."""
         arg: Any = {"max": max_chars, "whole": True} if whole else max_chars
-        text = self._eval(_VISIBLE_TEXT_JS, arg)
+        try:
+            text = self._eval(_VISIBLE_TEXT_JS, arg)
+        except PageNotResponding:
+            return ""
         if len(text) < max_chars:
             vw, vh = self.viewport
             for frame, _, _, _ in self._child_frames(vw, vh):
@@ -1017,15 +1033,28 @@ class Browser:
         return text[:max_chars]
 
     def _eval(self, script: str, arg: Any) -> Any:
-        """page.evaluate that survives the page navigating underneath it."""
+        """page.evaluate that survives the page navigating underneath it, and gives up on a page that does not answer
+        within the browser's timeout (twice) instead of hanging."""
+        wait = max(1.0, min(self.timeout_ms / 1000, 10.0))
+        page = self.page
+        if self._stuck is page and not page.wait_for_load(0):
+            raise PageNotResponding("the new page has still not arrived")   # already waited for this navigation
+        self._stuck = None
         last: Exception | None = None
-        for _ in range(4):
+        timeouts = 0
+        for _ in range(5):
             try:
-                return self.page.evaluate(script, arg)
+                return page.evaluate(script, arg, timeout=wait)
             except ContextLost as exc:
                 last = exc
-                self.page.wait_for_load(5)
-                self.page.wait_for_timeout(500)
+                page.wait_for_load(5)
+                page.wait_for_timeout(500)
+            except CommandTimeout as exc:
+                last, timeouts = exc, timeouts + 1
+                if timeouts == 2:
+                    self._stuck = page
+                    raise PageNotResponding(f"no answer after {2 * wait:g}s") from None
+                page.wait_for_load(wait)
         raise BrowserError(f"page kept navigating: {last}")
 
     def describe_ref(self, ref: int) -> dict[str, str] | None:

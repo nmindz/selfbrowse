@@ -14,7 +14,7 @@ import threading
 import time
 from typing import TYPE_CHECKING, Any, Callable
 
-from .connection import CDPError, ContextLost, Session
+from .connection import CDPError, CommandTimeout, ContextLost, Session
 from .input import Keyboard, Mouse
 
 if TYPE_CHECKING:
@@ -37,22 +37,25 @@ class Frame:
         self.page, self.session, self.id, self.parent = page, session, frame_id, parent
         self.world: int | None = None
 
-    def _context(self) -> int:
+    def _context(self, timeout: float | None = None) -> int:
         if self.world is None:
-            res = self.session.send("Page.createIsolatedWorld", {"frameId": self.id, "worldName": "selfbrowse"})
+            res = self.session.send("Page.createIsolatedWorld", {"frameId": self.id, "worldName": "selfbrowse"}, timeout)
             self.world = res["executionContextId"]
         return self.world
 
     def _run(self, expression: str, by_value: bool, timeout: float | None) -> dict[str, Any]:
         for attempt in range(2):
             try:
-                res = self.session.send("Runtime.evaluate", {"expression": expression, "contextId": self._context(),
+                res = self.session.send("Runtime.evaluate", {"expression": expression, "contextId": self._context(timeout),
                                                              "returnByValue": by_value, "awaitPromise": True}, timeout)
             except ContextLost:
                 self.world = None                    # the frame navigated: the next try gets a world in the new document
                 if attempt:
                     raise
                 continue
+            except CommandTimeout:
+                self.world = None                    # held for a navigation: the world it targeted may not survive it
+                raise
             if "exceptionDetails" in res:
                 raise CDPError(f"script error: {_js_error(res['exceptionDetails'])}")
             return res.get("result") or {}
@@ -243,8 +246,8 @@ class Page:
         return True
 
     # ── content ─────────────────────────────────────────────────────────────────────
-    def evaluate(self, script: str, arg: Any = None) -> Any:
-        return self.main_frame.evaluate(script, arg)
+    def evaluate(self, script: str, arg: Any = None, timeout: float | None = None) -> Any:
+        return self.main_frame.evaluate(script, arg, timeout)
 
     def title(self) -> str:
         try:
