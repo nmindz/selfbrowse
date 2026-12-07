@@ -48,7 +48,6 @@ class ServerConfig:
     headed: bool = False
     channel: str | None = None
     profile: str | None = None
-    stealth: bool = False
     cdp_url: str | None = None
     cdp_headers: list[str] = field(default_factory=list)
     cloud: str | None = None
@@ -101,7 +100,7 @@ def b_url(browser: Any) -> str:
 
 
 class BrowserSession:
-    """One browser, used from one worker thread (Playwright's sync API must stay on the thread that made it)."""
+    """One browser, used from one worker thread so tool calls never interleave on it."""
 
     def __init__(self, cfg: ServerConfig, browser: Any = None) -> None:
         self.cfg = cfg
@@ -178,7 +177,7 @@ class BrowserSession:
             remote = remote_kwargs(cdp_url=c.cdp_url, headers=c.cdp_headers, cloud=c.cloud,
                                    region=c.cloud_region, identifier=c.cloud_browser)
             self._browser = Browser(headless=not c.headed, channel=c.channel, user_data_dir=None if remote else c.profile,
-                                   stealth=c.stealth, permissions=c.permissions, dialogs=c.dialogs, **remote)
+                                   permissions=c.permissions, dialogs=c.dialogs, **remote)
         elif self._opened and not getattr(self._browser, "is_alive", lambda: True)():
             # the person closed the window (or the browser crashed): open a fresh one instead of failing every call
             try:
@@ -441,11 +440,10 @@ def parse_args(argv: list[str] | None = None) -> ServerConfig:
                    help="provider:model (or module:Name / ./file.py:Name for your own) for the `browse` tool, e.g. ollama:qwen3.6 (default: $SELFBROWSE_MODEL; without one only step tools work)")
     p.add_argument("--modes", default="task,step", help="which tools to offer: task, step or task,step (default both)")
     p.add_argument("--headed", action="store_true", help="show the browser window (needed to get past a CAPTCHA yourself)")
-    p.add_argument("--channel", help="use an installed browser: chrome or msedge")
+    p.add_argument("--channel", help="which installed browser to start: chrome (default), chromium or msedge")
     p.add_argument("--profile", help="folder to keep cookies and logins between runs")
     p.add_argument("--idle-close", type=float, default=0, metavar="MINUTES",
                    help="close the browser after MINUTES without a tool call; the next call opens it again (default: never)")
-    p.add_argument("--stealth", action="store_true", help="use Patchright to reduce bot detection")
     p.add_argument("--cdp-url", metavar="URL", default=os.environ.get("SELFBROWSE_CDP_URL"),
                    help="attach to a running browser over CDP (wss://... from a cloud provider) instead of launching one")
     p.add_argument("--cdp-header", action="append", default=[], metavar="NAME=VALUE", help="header for the CDP connection (repeatable)")
@@ -496,7 +494,7 @@ def parse_args(argv: list[str] | None = None) -> ServerConfig:
     secret_sites = _secret_sites(a.secret_site, secrets, p)
     return ServerConfig(
         secret_sites=secret_sites,
-        model=a.model, headed=a.headed, channel=a.channel, profile=a.profile, stealth=a.stealth,
+        model=a.model, headed=a.headed, channel=a.channel, profile=a.profile,
         cdp_url=a.cdp_url, cdp_headers=a.cdp_header, cloud=a.cloud, cloud_region=a.cloud_region, cloud_browser=a.cloud_browser,
         allow_domains=a.allow_domain, block_domains=a.block_domain, block_risky=a.block_risky,
         redact_pii=a.redact_pii, pii_kinds=_pii_kinds(a.pii_kinds, p), watch_injection=a.watch_injection, presidio=a.redact_presidio, restore=not a.no_restore,

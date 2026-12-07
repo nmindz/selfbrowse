@@ -1,12 +1,12 @@
 """Live mirror of the agent's browser, plus the plumbing that lets a person take over.
 
-Selfbrowse drives Playwright's synchronous API, which only delivers events (and screencast frames)
-while its own thread is inside a Playwright call. The agent thread spends most of its time waiting on
-the model, so the model call is wrapped: the real call runs in a helper thread while the agent thread
-"pumps" Playwright every 50 ms. That keeps frames flowing, applies the person's clicks and keystrokes,
-and lets Stop interrupt a model call instead of waiting for it.
+Screencast frames arrive on Selfbrowse's own DevTools event thread, but the person's clicks and keystrokes,
+and Stop, have to reach the agent thread, which spends most of its time waiting on the model. So the model
+call is wrapped: the real call runs in a helper thread while the agent thread "pumps" every 50 ms, following
+the active tab, applying input, and letting Stop interrupt a model call instead of waiting for it.
 
-Everything here uses the public ``selfbrowse`` API plus Playwright's CDP session on the page.
+Everything here uses the public ``selfbrowse`` API: the page's mouse and keyboard, and a second DevTools
+session on the tab for the screencast.
 """
 from __future__ import annotations
 
@@ -69,7 +69,7 @@ class LiveView:
         self.mode = "always" if on else "off"
 
     # ── agent thread only ──────────────────────────────────────────────────────────
-    def _on_frame(self, params: dict[str, Any]) -> None:
+    def _on_frame(self, params: dict[str, Any], _session: Any = None) -> None:
         meta = params.get("metadata") or {}
         self.seq += 1
         self.frame = {"seq": self.seq, "jpeg": params["data"],
@@ -89,7 +89,7 @@ class LiveView:
             return
         self.detach()
         try:
-            session = page.context.new_cdp_session(page)
+            session = page.new_session()
             session.on("Page.screencastFrame", self._on_frame)
             session.send("Page.startScreencast", {"format": "jpeg", "quality": QUALITY,
                                                   "maxWidth": MAX_SIDE, "maxHeight": MAX_SIDE, "everyNthFrame": 1})
@@ -100,8 +100,9 @@ class LiveView:
     def detach(self) -> None:
         if self._session is not None:
             try:
+                self._session.off("Page.screencastFrame", self._on_frame)
                 self._session.send("Page.stopScreencast")
-                self._session.detach()
+                self._page.end_session(self._session)
             except Exception:
                 pass
         self._page, self._session = None, None
@@ -134,7 +135,7 @@ class LiveView:
                 pass                                # a click on a page that just navigated is not worth failing for
 
     def tick(self, browser: Any) -> None:
-        """One pump: follow the active tab, apply input, and let Playwright deliver pending frames."""
+        """One pump: follow the active tab, apply input, and give Stop a chance to interrupt."""
         if self.stop.is_set():
             raise Stopped()
         self.attach(browser)

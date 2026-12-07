@@ -3,8 +3,7 @@
 ## Install
 
 ```bash
-pip install selfbrowse
-playwright install chromium        # or use your installed Chrome with --channel chrome
+pip install selfbrowse             # uses the Google Chrome installed on this computer
 ```
 
 To work on Selfbrowse itself, install from source:
@@ -15,7 +14,9 @@ python3 -m venv .venv && source .venv/bin/activate
 pip install -e '.[dev]'
 ```
 
-Optional extras: `pip install -e '.[stealth]'` (Patchright), `pip install -e '.[otel]'` (OpenTelemetry export), `pip install -e '.[mcp]'` (MCP server), `pip install -e '.[presidio]'` (name and personal-data masking; also run `python -m spacy download en_core_web_sm`), `pip install -e '.[bench]'` (token benchmark).
+Selfbrowse needs Google Chrome, Chromium or Microsoft Edge installed; it does not download a browser. `--record-video` also needs `ffmpeg` on the PATH.
+
+Optional extras: `pip install -e '.[otel]'` (OpenTelemetry export), `pip install -e '.[mcp]'` (MCP server), `pip install -e '.[presidio]'` (name and personal-data masking; also run `python -m spacy download en_core_web_sm`), `pip install -e '.[bench]'` (token benchmark).
 
 ## Quick start
 

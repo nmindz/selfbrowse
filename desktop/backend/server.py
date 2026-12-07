@@ -38,6 +38,7 @@ from starlette.middleware.trustedhost import TrustedHostMiddleware
 import flow_clean
 from live import Input, LiveView, MirrorLLM, Stopped
 from selfbrowse import Browser, BrowseAgent
+from selfbrowse.cdp.launch import LaunchError, find_browser
 from selfbrowse.agent import normalize_site
 from selfbrowse.llm import make_llm
 from selfbrowse.guardrails import Budget, ConfirmRisky, Guardrail, PresidioRedact, RedactPII, build_guards
@@ -87,8 +88,6 @@ class Run:
 
 class BrowserOptions(BaseModel):
     profile: bool = True                 # keep cookies and logins between runs, in a folder in the app's data
-    chrome: bool = True                  # use the Chrome installed on this computer, if there is one
-    stealth: bool = False                # Patchright: hides common automation tells (needs selfbrowse[stealth])
 
 
 class CustomSource(BaseModel):
@@ -225,21 +224,16 @@ def data_dir() -> Path:
     return d
 
 
-def installed_chrome() -> bool:
-    """Is Google Chrome installed here? Playwright can drive it with channel="chrome"."""
-    if sys.platform == "darwin":
-        return Path("/Applications/Google Chrome.app").exists() or (Path.home() / "Applications/Google Chrome.app").exists()
-    if sys.platform.startswith("win"):
-        roots = [os.environ.get(k) for k in ("PROGRAMFILES", "PROGRAMFILES(X86)", "LOCALAPPDATA")]
-        return any(r and (Path(r) / "Google/Chrome/Application/chrome.exe").exists() for r in roots)
-    return any(shutil.which(n) for n in ("google-chrome", "google-chrome-stable"))
+def browser_found() -> bool:
+    """Is there a Chrome (or Chromium, or Edge) here for runs to drive?"""
+    try:
+        find_browser()
+        return True
+    except LaunchError:
+        return False
 
 
 FROZEN = bool(getattr(sys, "frozen", False))    # the packaged app: no pip, so optional packages cannot be added
-
-
-def stealth_installed() -> bool:
-    return importlib.util.find_spec("patchright") is not None
 
 
 def profile_dir() -> Path:
@@ -293,24 +287,12 @@ def free_profile(d: Path) -> None:
 
 
 def make_browser(o: BrowserOptions, headed: bool = False) -> Browser:
-    """The browser for a run, set up so it looks less like automation: a real profile, the real Chrome."""
+    """The browser for a run: the Chrome installed here, and a real profile so sites see a returning visitor."""
     kw: dict[str, Any] = {"headless": not headed}
     if o.profile:
         free_profile(profile_dir())
         kw["user_data_dir"] = profile_dir()
-    if o.chrome and installed_chrome():
-        kw["channel"] = "chrome"
-    if o.stealth:
-        kw["stealth"] = True
     return Browser(**kw)
-
-
-def check_browser_options(o: BrowserOptions) -> None:
-    if o.stealth and FROZEN:
-        raise HTTPException(status_code=400, detail="Stealth mode is not included in the packaged app.")
-    if o.stealth and not stealth_installed():
-        raise HTTPException(status_code=400, detail="Stealth mode needs one more package. In the desktop folder run: "
-                            "backend/.venv/bin/pip install 'patchright' and then 'backend/.venv/bin/patchright install chromium'.")
 
 
 def build_llm(req: "RunRequest") -> Any:
@@ -438,8 +420,8 @@ def _work(run: Run, req: RunRequest) -> None:
     s = run.session
     try:
         _execute(run, req.prompt, first=True)
-        # The browser stays open for a follow-up. Playwright belongs to the thread that started it, so every later turn
-        # (and closing the browser) happens here, in this same thread.
+        # The browser stays open for a follow-up. Every later turn (and closing the browser) happens here, in this same
+        # thread, so turns of one run never overlap.
         while True:
             try:
                 cmd = s.cmds.get(timeout=1)
@@ -738,7 +720,7 @@ def local_models(kind: Literal["ollama", "lmstudio"]) -> dict[str, Any]:
 def browser_info() -> dict[str, Any]:
     p = profile_dir()
     size = sum(f.stat().st_size for f in p.rglob("*") if f.is_file()) if p.exists() else 0
-    return {"chrome": installed_chrome(), "stealth": stealth_installed(), "presidio": record.presidio_available(),
+    return {"browser": browser_found(), "presidio": record.presidio_available(),
             "profile_bytes": size, "packaged": FROZEN}
 
 
@@ -761,7 +743,6 @@ def clear_browser_data() -> dict[str, bool]:
 def start_run(req: RunRequest) -> dict[str, str]:
     if not req.prompt.strip():
         raise HTTPException(status_code=400, detail="Type a prompt first.")
-    check_browser_options(req)
     check_presidio(req)
     if not _RUN_LOCK.acquire(blocking=False):          # one run at a time: each one drives a real browser
         raise HTTPException(status_code=409, detail="A run is already in progress. Stop it or wait for it to finish.")
@@ -1173,7 +1154,6 @@ def _work_flow(run: Run, flow: dict[str, Any], req: FlowRun) -> None:
 @app.post("/flows/{flow_id}/run", dependencies=[Depends(_auth)])
 def run_saved_flow(flow_id: str, req: FlowRun) -> dict[str, str]:
     flow = load_flow(_flow_file(flow_id))
-    check_browser_options(req)
     if req.summarize or req.failover:
         if not req.model.strip():
             raise HTTPException(status_code=400, detail="Choose a model first.")

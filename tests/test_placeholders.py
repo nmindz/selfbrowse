@@ -3,7 +3,7 @@ import pytest
 
 from selfbrowse import BrowseAgent, Browser
 from selfbrowse.guardrails import Guards, PresidioRedact, RedactPII, Vault, build_guards
-from tests.conftest import ScriptedLLM
+from tests.conftest import ScriptedLLM, field_value
 
 REAL = "priya.raman@acme.com"
 
@@ -84,7 +84,7 @@ def test_model_types_a_placeholder_and_the_page_gets_the_real_value(site, tmp_pa
         agent = BrowseAgent("subscribe the email on file", llm=llm, browser=b, home=tmp_path, learn=False,
                             guardrails=[RedactPII()], restore_answer=True)
         res = agent.run()
-        page_value = b.page.input_value("#e")
+        page_value = field_value(b, "#e")
     shown = repr(llm.seen)
     assert REAL not in shown and "<EMAIL_1>" in shown                      # the model never saw it
     assert "placeholders like <EMAIL_1>" in shown                           # and was told how to use one

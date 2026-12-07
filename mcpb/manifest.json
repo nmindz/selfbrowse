@@ -181,7 +181,7 @@
     "pii-redaction",
     "guardrails",
     "web-agent",
-    "playwright"
+    "chrome-devtools-protocol"
   ],
   "license": "MIT"
 }

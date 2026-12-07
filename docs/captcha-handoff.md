@@ -6,19 +6,13 @@ Large retailers run bot detection that scores each visit before showing the page
 
 Try these in order, with the address of your site in place of `example.com`:
 
-1. Your installed Chrome, visible, with a saved profile:
+1. A visible Chrome with a saved profile. Selfbrowse always starts Chrome without automation switches (no WebDriver, `navigator.webdriver` false), so this is mostly about cookies and a real window:
 
 ```bash
-selfbrowse --headed --channel chrome --profile ~/.selfbrowse/profile "open example.com and tell me the heading"
+selfbrowse --headed --profile ~/.selfbrowse/profile "open example.com and tell me the heading"
 ```
 
-2. If it is still blocked, add the stealth option (`pip install -e '.[stealth]'`):
-
-```bash
-selfbrowse --headed --channel chrome --profile ~/.selfbrowse/profile --stealth "open example.com and tell me the heading"
-```
-
-3. Browse to the site once yourself in that same profile window, so it has real cookies and history.
+2. Browse to the site once yourself in that same profile window, so it has real cookies and history.
 
 Selfbrowse does not solve or defeat CAPTCHAs. Instead it hands the browser to you (next section). Also check each site's terms of service before automating shopping or scraping at scale.
 

@@ -1,41 +1,25 @@
 """Remote browsers: attach over CDP, and the AgentCore adapter (against a fake SDK)."""
-import socket
-import subprocess
-import sys
 import urllib.request
 
 import pytest
 
 from selfbrowse import Browser
 from selfbrowse.browser import BrowserError
+from selfbrowse.cdp.launch import LaunchError, find_browser, launch, stop
 from selfbrowse.cloud import AgentCoreBrowser, CdpTarget, CloudError, remote_kwargs
-
-
-_HOLDER = """
-import sys, time
-from playwright.sync_api import sync_playwright
-with sync_playwright() as pw:
-    pw.chromium.launch(headless=True, args=["--remote-debugging-port=" + sys.argv[1]]).new_page()
-    print("ready", flush=True)
-    time.sleep(300)
-"""
 
 
 @pytest.fixture
 def chrome_cdp():
-    """A Chromium run by a separate process with a debugging port, standing in for a provider's browser.
-    (Started through Playwright so it gets the flags a bare Chromium needs to reach the network.)"""
-    with socket.socket() as s:
-        s.bind(("127.0.0.1", 0))
-        port = s.getsockname()[1]
-    proc = subprocess.Popen([sys.executable, "-c", _HOLDER, str(port)], stdout=subprocess.PIPE, text=True)
+    """A Chrome running in its own process with a debugging port, standing in for a provider's browser."""
     try:
-        if proc.stdout.readline().strip() != "ready":
-            pytest.skip("could not start Chromium with a debugging port")
-        yield f"http://127.0.0.1:{port}"
+        launched = launch(find_browser(), headless=True, user_data_dir=None, window=(1280, 800), extra_args=[])
+    except LaunchError as exc:
+        pytest.skip(f"could not start Chrome with a debugging port: {exc}")
+    try:
+        yield "http://" + launched.ws_url.removeprefix("ws://").split("/", 1)[0]
     finally:
-        proc.kill()
-        proc.wait()
+        stop(launched, graceful=False)
 
 
 @pytest.mark.browser

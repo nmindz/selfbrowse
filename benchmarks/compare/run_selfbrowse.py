@@ -24,7 +24,7 @@ try:
     else:
         llm = make_llm(f"ollama:{model}", base_url=proxy + "/v1", **extra)
     live = bool(os.environ.get("BENCH_LIVE"))
-    browser = Browser(headless=not os.environ.get("SB_HEADED"), executable_path=chrome or None, stealth=bool(os.environ.get("SB_STEALTH")),
+    browser = Browser(headless=not os.environ.get("SB_HEADED"), executable_path=chrome or None,
                       record_video_dir=os.environ.get("BENCH_VIDEO_DIR") or None)
     if live:
         print(f"\033[1mselfbrowse\033[0m  model {model}\n\033[2mtask:\033[0m {task}\n", flush=True)
@@ -45,7 +45,7 @@ except Exception as exc:
 finally:
     if browser:
         browser.close()
-        out["video_end"] = time.time()     # Playwright's file starts at the first painted frame and ends here
+        out["video_end"] = time.time()     # the recording starts at the first painted frame and ends here
 out["seconds"] = round(time.perf_counter() - t0, 2)
 out["proc_start"] = PROC_START
 line = "RESULT " + json.dumps(out)

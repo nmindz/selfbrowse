@@ -8,7 +8,7 @@ from selfbrowse import BrowseAgent, Browser
 from selfbrowse.agent import normalize_site, site_allows, sites_in_text
 from selfbrowse.cli import _secret_sites
 from selfbrowse.guardrails import AllowedDomains
-from tests.conftest import ScriptedLLM
+from tests.conftest import ScriptedLLM, field_value
 from tests.test_browser_tools import ref_of
 
 DONE = ("done", {"success": True, "answer": "ok"})
@@ -66,7 +66,7 @@ def test_a_value_is_typed_on_its_own_site(login_page, tmp_path):
         ref = ref_of(b.snapshot().text, "Password")
         res = agent(b, [("type", {"ref": ref, "text": "<secret:PW>"}), DONE], tmp_path,
                     sensitive={"PW": "hunter2"}, sensitive_sites={"PW": "localhost"}).run()
-        assert b.page.input_value("input[type=password]") == "hunter2"
+        assert field_value(b, "input[type=password]") == "hunter2"
     assert res.history[0].result.startswith("typed")
 
 
@@ -77,7 +77,7 @@ def test_a_value_is_not_typed_on_another_site(login_page, tmp_path):
         ref = ref_of(b.snapshot().text, "Password")
         res = agent(b, [("type", {"ref": ref, "text": "<secret:PW>"}), DONE], tmp_path,
                     sensitive={"PW": "hunter2"}, sensitive_sites={"PW": "localhost"}).run()
-        assert b.page.input_value("input[type=password]") == ""    # nothing was typed
+        assert field_value(b, "input[type=password]") == ""    # nothing was typed
     out = res.history[0].result
     assert "Blocked" in out and "saved for localhost" in out and "127.0.0.1" in out and "hunter2" not in out
 
@@ -89,7 +89,7 @@ def test_it_is_also_blocked_when_the_secret_is_part_of_longer_text(login_page, t
         ref = ref_of(b.snapshot().text, "Search")
         res = agent(b, [("type", {"ref": ref, "text": "pw is <secret:PW>"}), DONE], tmp_path,
                     sensitive={"PW": "hunter2"}, sensitive_sites={"PW": "localhost"}).run()
-        assert b.page.input_value("input[aria-label=Search]") == ""
+        assert field_value(b, "input[aria-label=Search]") == ""
     assert "Blocked" in res.history[0].result
 
 
@@ -100,7 +100,7 @@ def test_a_value_with_no_site_is_typed_anywhere_as_before(login_page, tmp_path):
         ref = ref_of(b.snapshot().text, "Search")
         res = agent(b, [("type", {"ref": ref, "text": "<secret:CITY>"}), DONE], tmp_path,
                     sensitive={"CITY": "Chicago", "PW": "x"}, sensitive_sites={"PW": "localhost"}).run()
-        assert b.page.input_value("input[aria-label=Search]") == "Chicago"
+        assert field_value(b, "input[aria-label=Search]") == "Chicago"
     assert res.history[0].result.startswith("typed")
 
 
@@ -178,7 +178,7 @@ def test_an_untied_secret_needs_a_named_site(login_page, tmp_path, task, kw, typ
     with Browser() as b:
         b.goto(f"http://localhost:{login_page}/")
         res = strict(b, task, tmp_path, ref_of(b.snapshot().text, "Password"), **kw)
-        assert b.page.input_value("input[type=password]") == ("hunter2" if typed else "")
+        assert field_value(b, "input[type=password]") == ("hunter2" if typed else "")
     assert res.history[0].result.startswith("typed" if typed else "Blocked")
     assert "hunter2" not in res.history[0].result
 

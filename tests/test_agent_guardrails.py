@@ -2,7 +2,7 @@ import pytest
 
 from selfbrowse import BrowseAgent, Browser
 from selfbrowse.guardrails import AllowedDomains, Budget, ConfirmRisky, InjectionWatch, RedactPII
-from tests.conftest import ScriptedLLM
+from tests.conftest import ScriptedLLM, inner_text
 
 pytestmark = pytest.mark.browser
 DONE = ("done", {"success": True, "answer": "ok"})
@@ -67,7 +67,7 @@ def test_confirm_risky_declined_does_not_click(shop_url, tmp_path):
             return False
 
         res = BrowseAgent("t", llm=llm, browser=b, home=tmp_path, guardrails=[ConfirmRisky()], handoff=person).run()
-        assert b.page.inner_text("#o") == ""                         # nothing deleted
+        assert inner_text(b, "#o") == ""                         # nothing deleted
     assert asked and asked[0].kind == "confirm" and "declined" in res.history[0].result
 
 
@@ -79,7 +79,7 @@ def test_confirm_risky_approved_clicks(shop_url, tmp_path):
         delete = next(int(l.split()[0][1:]) for l in snap.splitlines() if "Delete account" in l)
         llm = ScriptedLLM([("click", {"ref": delete}), DONE])
         BrowseAgent("t", llm=llm, browser=b, home=tmp_path, guardrails=[ConfirmRisky()], handoff=lambda r: True).run()
-        assert b.page.inner_text("#o") == "deleted"
+        assert inner_text(b, "#o") == "deleted"
 
 
 def test_confirm_without_a_person_blocks(shop_url, tmp_path):
@@ -90,7 +90,7 @@ def test_confirm_without_a_person_blocks(shop_url, tmp_path):
         delete = next(int(l.split()[0][1:]) for l in snap.splitlines() if "Delete account" in l)
         res = BrowseAgent("t", llm=ScriptedLLM([("click", {"ref": delete}), DONE]), browser=b, home=tmp_path,
                     guardrails=[ConfirmRisky()]).run()
-        assert b.page.inner_text("#o") == "" and "no person is available" in res.history[0].result
+        assert inner_text(b, "#o") == "" and "no person is available" in res.history[0].result
 
 
 def test_redaction_happens_before_the_model_sees_the_page(shop_url, tmp_path):

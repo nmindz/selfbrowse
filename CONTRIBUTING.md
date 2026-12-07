@@ -3,8 +3,7 @@
 ```bash
 python -m venv .venv && source .venv/bin/activate
 pip install -e '.[dev]'
-playwright install chromium
-pytest            # browser tests need Chromium or Chrome installed
+pytest            # browser tests need Google Chrome (or Chromium / Edge) installed; video tests need ffmpeg
 ```
 
 The Presidio tests skip themselves unless you also run `pip install -e '.[presidio]'` and `python -m spacy download en_core_web_sm`.

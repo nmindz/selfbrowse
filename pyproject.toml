@@ -10,7 +10,7 @@ readme = "README.md"
 license = { text = "MIT" }
 requires-python = ">=3.10"
 authors = [{ name = "Selfbrowse contributors" }]
-keywords = ["browser", "agent", "llm", "ai-agent", "browser-automation", "automation", "playwright", "web-agent", "mcp", "pii-redaction", "guardrails"]
+keywords = ["browser", "agent", "llm", "ai-agent", "browser-automation", "automation", "chrome-devtools-protocol", "cdp", "web-agent", "mcp", "pii-redaction", "guardrails"]
 classifiers = [
   "Development Status :: 3 - Alpha",
   "Intended Audience :: Developers",
@@ -24,13 +24,12 @@ classifiers = [
   "Typing :: Typed",
 ]
 dependencies = [
-  "playwright>=1.45",
+  "websockets>=17.4,<18",   # the DevTools connection to Chrome
   "anthropic>=0.40",
   "openai>=1.30",
 ]
 
 [project.optional-dependencies]
-stealth = ["patchright>=1.50"]   # drop-in Playwright fork that hides common automation fingerprints
 aws     = ["bedrock-agentcore>=0.1"]   # Amazon Bedrock AgentCore managed browser (--cloud agentcore)
 bench   = ["tiktoken>=0.7"]
 mcp     = ["mcp>=1.2"]

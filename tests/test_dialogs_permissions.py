@@ -3,7 +3,7 @@ import pytest
 from selfbrowse import BrowseAgent, Browser
 from selfbrowse.browser import BrowserError, dialog_note
 from selfbrowse.guardrails import ConfirmRisky
-from tests.conftest import ScriptedLLM
+from tests.conftest import ScriptedLLM, inner_text, wait_until
 
 pytestmark = pytest.mark.browser
 
@@ -15,7 +15,7 @@ def click(b, label):
 
 
 def out(b):
-    return b.page.inner_text("#o")
+    return inner_text(b, "#o")
 
 
 def test_alert_is_accepted_and_recorded(site):
@@ -81,18 +81,18 @@ def test_notifications_and_geolocation_permissions(site):
     with Browser() as b:
         b.goto(site("dialogs.html"))
         click(b, "Notify me")
-        b.page.wait_for_function("document.getElementById('o').textContent.startsWith('notif:')")
+        wait_until(b, "document.getElementById('o').textContent.startsWith('notif:')")
         assert out(b) != "notif:granted"
         click(b, "Where")
-        b.page.wait_for_function("document.getElementById('o').textContent.startsWith('geo:')")
+        wait_until(b, "document.getElementById('o').textContent.startsWith('geo:')")
         assert out(b) != "geo:granted"
     with Browser(permissions=["notifications", "geolocation"]) as b:
         b.goto(site("dialogs.html"))
         click(b, "Notify me")
-        b.page.wait_for_function("document.getElementById('o').textContent.startsWith('notif:')")
+        wait_until(b, "document.getElementById('o').textContent.startsWith('notif:')")
         assert out(b) == "notif:granted"
         click(b, "Where")
-        b.page.wait_for_function("document.getElementById('o').textContent.startsWith('geo:')")
+        wait_until(b, "document.getElementById('o').textContent.startsWith('geo:')")
         assert out(b) == "geo:granted"
 
 
@@ -101,12 +101,3 @@ def test_unknown_permission_and_policy_are_rejected():
         Browser(permissions=["notifcations"])
     with pytest.raises(BrowserError, match="dialogs"):
         Browser(dialogs="maybe")
-
-
-def test_a_dialog_is_recorded_once_even_when_the_page_event_fires_first(site):
-    """On some platforms new_page() fires the context's page event before start() finishes."""
-    with Browser() as b:
-        b.goto(site("dialogs.html"))
-        b._watch_dialogs(b.page)            # attaching again must not add a second listener
-        click(b, "Save")
-        assert len(b.pop_dialogs()) == 1

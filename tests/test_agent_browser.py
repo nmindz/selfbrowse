@@ -1,7 +1,7 @@
 import pytest
 
 from selfbrowse import BrowseAgent, Browser
-from tests.conftest import ScriptedLLM
+from tests.conftest import ScriptedLLM, field_value
 
 pytestmark = pytest.mark.browser
 
@@ -34,7 +34,7 @@ def test_full_run_with_secret_and_trimmed_history(shop_url, tmp_path):
         agent = BrowseAgent("buy", llm=llm, browser=b, home=tmp_path, sensitive={"pw": "hunter2"})
         res = agent.run()
         assert res.success and res.output == "ok"
-        assert b.page.input_value("#pw") == "hunter2"
+        assert field_value(b, "#pw") == "hunter2"
     # secret never reached the model or the history
     assert "hunter2" not in repr(llm.seen) and "hunter2" not in repr(res.history)
     # only the latest page list survives in earlier tool results

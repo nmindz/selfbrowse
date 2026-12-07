@@ -19,8 +19,7 @@ def main(argv: list[str] | None = None) -> int:
     p.add_argument("--headed", action="store_true", help="show the browser window")
     p.add_argument("--max-steps", type=int, default=100, help="stop after N tool calls (default: 100)")
     p.add_argument("--profile", help="folder to keep cookies/logins between runs")
-    p.add_argument("--channel", help="use an installed browser: chrome or msedge")
-    p.add_argument("--stealth", action="store_true", help="use Patchright to reduce bot detection")
+    p.add_argument("--channel", help="which installed browser to start: chrome (default), chromium or msedge")
     rb = p.add_argument_group("remote browser")
     rb.add_argument("--cdp-url", metavar="URL", default=os.environ.get(f"{_about.ENV_PREFIX}CDP_URL"),
                     help="attach to a running browser over CDP (wss://... from a cloud provider, or http://localhost:9222) "
@@ -175,7 +174,7 @@ def main(argv: list[str] | None = None) -> int:
     if remote and (args.record_video or args.profile or args.channel):
         p.error("--record-video, --profile and --channel do not apply to a remote browser (the provider runs it)")
     try:
-        browser = Browser(headless=not args.headed, channel=args.channel, user_data_dir=args.profile, stealth=args.stealth,
+        browser = Browser(headless=not args.headed, channel=args.channel, user_data_dir=args.profile,
                           permissions=[x.strip() for x in args.permissions.split(",") if x.strip()], dialogs=args.dialogs, record_video_dir=args.record_video,
                           **remote)
         agent = BrowseAgent(" ".join(args.task), llm=args.model, browser=browser, max_steps=args.max_steps,
@@ -294,7 +293,7 @@ def _flow_command(args: argparse.Namespace, parser: argparse.ArgumentParser, exp
             print(f"  {n:>2}/{total} {text}", file=sys.stderr)
 
     try:
-        browser = Browser(headless=not args.headed, channel=args.channel, user_data_dir=args.profile, stealth=args.stealth,
+        browser = Browser(headless=not args.headed, channel=args.channel, user_data_dir=args.profile,
                           permissions=[x.strip() for x in args.permissions.split(",") if x.strip()], dialogs=args.dialogs)
         try:
             browser.start()

@@ -161,7 +161,6 @@ def _preload(monkeypatch, page_url):
             return self
 
     monkeypatch.setattr(server, "Browser", Preloaded)
-    monkeypatch.setattr(server, "installed_chrome", lambda: False)    # tests use the bundled browser, not whatever is installed
 
 
 def _wait_for(client, run_id, predicate, timeout=15):
@@ -356,29 +355,16 @@ def test_sharing_replaces_personal_values_the_recorder_missed():
     assert flow["steps"][1]["text"] == "Chicago", "the original must not be changed"
 
 
-# ── browser options: profile, installed Chrome, stealth ─────────────────────────────────────
-def test_the_browser_gets_a_profile_and_the_installed_chrome(monkeypatch, tmp_path):
+# ── browser options: profile ─────────────────────────────────────────────────────────────────
+def test_the_browser_gets_a_profile(monkeypatch, tmp_path):
     seen = {}
     monkeypatch.setattr(server, "Browser", lambda **kw: seen.update(kw))
-    monkeypatch.setattr(server, "installed_chrome", lambda: True)
     monkeypatch.setenv("SB_DESKTOP_DATA", str(tmp_path))
     server.make_browser(server.BrowserOptions())
-    assert seen == {"headless": True, "user_data_dir": tmp_path / "browser-profile", "channel": "chrome"}
+    assert seen == {"headless": True, "user_data_dir": tmp_path / "browser-profile"}
     seen.clear()
-    server.make_browser(server.BrowserOptions(profile=False, chrome=False, stealth=True), headed=True)
-    assert seen == {"headless": False, "stealth": True}
-    seen.clear()
-    monkeypatch.setattr(server, "installed_chrome", lambda: False)
-    server.make_browser(server.BrowserOptions(profile=False))
-    assert "channel" not in seen, "no Chrome here, so use the bundled browser"
-
-
-def test_stealth_without_its_package_says_how_to_install_it(client, monkeypatch):
-    monkeypatch.setattr(server, "stealth_installed", lambda: False)
-    r = client.post("/runs", headers=H, json={"prompt": "x", "stealth": True})
-    assert r.status_code == 400 and "patchright" in r.json()["detail"]
-    r = client.post("/flows/abc/run", headers=H, json={"stealth": True})
-    assert r.status_code == 404                       # no such flow: the check order does not leak anything
+    server.make_browser(server.BrowserOptions(profile=False), headed=True)
+    assert seen == {"headless": False}
 
 
 def test_browser_info_and_clearing_the_profile(client, monkeypatch, tmp_path):
@@ -391,7 +377,7 @@ def test_browser_info_and_clearing_the_profile(client, monkeypatch, tmp_path):
     p.mkdir(parents=True)
     (p / "Cookies").write_bytes(b"x" * 100)
     info = client.get("/browser-info", headers=H).json()
-    assert info["profile_bytes"] == 100 and set(info) == {"chrome", "stealth", "presidio", "profile_bytes", "packaged"}
+    assert info["profile_bytes"] == 100 and set(info) == {"browser", "presidio", "profile_bytes", "packaged"}
     assert client.post("/browser-data/clear", headers=H).json() == {"cleared": True}
     assert not p.exists()
     assert client.get("/browser-info", headers=H).json()["profile_bytes"] == 0
@@ -1147,8 +1133,6 @@ def test_the_packaged_app_says_optional_packages_are_not_included(client, monkey
     assert st["state"] == "unavailable" and "not been published" in st["error"]      # the shipped manifest has no checksum yet
     r = client.post("/presidio/install", headers=H, json={"consent": True})
     assert r.status_code == 400 and "not been published" in r.json()["detail"]
-    r = client.post("/runs", headers=H, json={"prompt": "x", "stealth": True})
-    assert r.status_code == 400 and "Stealth" in r.json()["detail"]
 
 
 # ---- the Presidio add-on the packaged app downloads ----

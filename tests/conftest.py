@@ -42,11 +42,11 @@ def site():
     ``site("form.html")`` returns the URL of a fixture."""
     import functools
     import threading
-    from http.server import HTTPServer, SimpleHTTPRequestHandler
+    from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 
     handler = functools.partial(SimpleHTTPRequestHandler, directory=str(FIXTURES))
     handler.log_message = lambda *a, **k: None
-    server = HTTPServer(("127.0.0.1", 0), handler)
+    server = ThreadingHTTPServer(("127.0.0.1", 0), handler)    # Chrome keeps idle connections open
     threading.Thread(target=server.serve_forever, daemon=True).start()
     yield lambda name: f"http://127.0.0.1:{server.server_port}/{name}"
     server.shutdown()
@@ -55,3 +55,24 @@ def site():
 @pytest.fixture(scope="session")
 def shop_url(site):
     return site("shop.html")
+
+
+def field_value(b, selector):
+    """The value of a form field on the current page."""
+    return b.page.evaluate("(s) => document.querySelector(s).value", selector)
+
+
+def inner_text(b, selector):
+    """The rendered text of an element on the current page."""
+    return b.page.evaluate("(s) => document.querySelector(s).innerText", selector)
+
+
+def wait_until(b, expression, timeout=5.0):
+    """Poll a page expression until it is truthy."""
+    import time
+
+    deadline = time.monotonic() + timeout
+    while not b.page.evaluate(expression):
+        if time.monotonic() > deadline:
+            raise AssertionError(f"never became true: {expression}")
+        time.sleep(0.05)

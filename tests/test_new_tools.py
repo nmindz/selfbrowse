@@ -3,7 +3,7 @@ import pytest
 
 from selfbrowse import BrowseAgent, Browser
 from selfbrowse.guardrails import ConfirmRisky
-from tests.conftest import ScriptedLLM
+from tests.conftest import ScriptedLLM, field_value, inner_text
 from tests.test_browser_tools import ref_of
 
 pytestmark = pytest.mark.browser
@@ -35,9 +35,9 @@ def test_upload_to_a_visible_and_a_hidden_input(site, files):
         b.goto(site("upload.html"))
         snap = b.snapshot().text
         assert b.upload_ref(ref_of(snap, "Résumé"), str(cv)).startswith('attached "cv.txt"')
-        assert b.page.inner_text("#cv-out") == "cv.txt"          # the page's change handler ran
+        assert inner_text(b, "#cv-out") == "cv.txt"          # the page's change handler ran
         b.upload_ref(ref_of(snap, "Choose photo"), str(photo))
-        assert b.page.inner_text("#photo-out") == "me.png"
+        assert inner_text(b, "#photo-out") == "me.png"
 
 
 def test_upload_through_a_button_that_opens_a_file_picker(site, files):
@@ -46,7 +46,7 @@ def test_upload_through_a_button_that_opens_a_file_picker(site, files):
         b.goto(site("upload.html"))
         ref = ref_of(b.snapshot().text, "Upload badge")
         b.upload_ref(ref, str(badge))
-        assert b.page.inner_text("#badge-out") == "badge.txt"
+        assert inner_text(b, "#badge-out") == "badge.txt"
 
 
 def test_upload_to_something_that_takes_no_file_says_so(site, files):
@@ -70,7 +70,7 @@ def test_agent_only_uploads_allowed_files_and_never_shows_folders(site, files, t
         llm.script[1] = ("upload", {"ref": ref, "file": "cv.txt"})
         res = BrowseAgent("upload my cv", llm=llm, browser=b, learn=False, files=[cv, photo]).run()
         assert res.success
-        assert b.page.inner_text("#cv-out") == "cv.txt"
+        assert inner_text(b, "#cv-out") == "cv.txt"
     first = res.history[0].result
     assert 'not a file you may upload' in first and "cv.txt" in first and "me.png" in first
     first_prompt = str(llm.seen[0])
@@ -93,7 +93,7 @@ def test_confirm_risky_asks_before_an_upload(site, files):
         llm = ScriptedLLM([("upload", {"ref": ref, "file": "cv.txt"}), ("done", {"success": True, "answer": "x"})])
         res = BrowseAgent("t", llm=llm, browser=b, learn=False, files=[cv], guardrails=[ConfirmRisky()], handoff=False).run()
         assert "sends a local file" in res.history[0].result
-        assert b.page.inner_text("#cv-out") == "none"
+        assert inner_text(b, "#cv-out") == "none"
 
 
 # ── drag and drop ──────────────────────────────────────────────────────────────────
@@ -113,8 +113,8 @@ def test_drag_moves_a_card(site):
         card, done = ref_of(snap, 'draggable "Write tests"'), ref_of(snap, 'dropzone "Done"')
         msg = b.drag_ref(card, done)
         assert msg.startswith('dragged #') and "Write tests" in msg
-        assert b.page.inner_text("#log") == "Write tests -> done"
-        assert b.page.locator("#done #c1").count() == 1
+        assert inner_text(b, "#log") == "Write tests -> done"
+        assert b.page.evaluate("document.querySelectorAll('#done #c1').length") == 1
 
 
 def test_drag_needs_two_different_elements(site):
@@ -168,7 +168,7 @@ def test_select_picks_from_an_aria_dropdown_in_one_call(site):
         b.goto(site("dropdowns.html"))
         ref = ref_of(b.snapshot().text, "Pick a fruit")
         assert b.select_ref(ref, "banana") == f'selected "Banana" in #{ref}'
-        assert b.page.inner_text("#fruit-out") == "fruit=Banana"
+        assert inner_text(b, "#fruit-out") == "fruit=Banana"
 
 
 def test_select_opens_a_closed_dropdown_when_other_options_are_on_the_page(site):
@@ -179,7 +179,7 @@ def test_select_opens_a_closed_dropdown_when_other_options_are_on_the_page(site)
             '<div role="menu"><div role="menuitem">Flights</div></div><div role="listbox"><div role="option">Banana bread</div></div>')""")
         ref = ref_of(b.snapshot().text, "Pick a fruit")
         assert b.select_ref(ref, "banana") == f'selected "Banana" in #{ref}'
-        assert b.page.inner_text("#fruit-out") == "fruit=Banana"
+        assert inner_text(b, "#fruit-out") == "fruit=Banana"
 
 
 def test_an_option_with_its_text_in_a_child_element_is_one_choice(site):
@@ -194,7 +194,7 @@ def test_an_option_with_its_text_in_a_child_element_is_one_choice(site):
             .forEach(li => li.innerHTML = '<span>' + li.textContent + '</span>')""")
         ref = ref_of(b.snapshot().text, "Pick a fruit")
         assert b.select_ref(ref, "Banana") == f'selected "Banana" in #{ref}'
-        assert b.page.inner_text("#fruit-out") == "fruit=Banana"
+        assert inner_text(b, "#fruit-out") == "fruit=Banana"
 
 
 def test_select_picks_from_a_dropdown_with_no_aria(site):
@@ -202,7 +202,7 @@ def test_select_picks_from_a_dropdown_with_no_aria(site):
         b.goto(site("dropdowns.html"))
         ref = ref_of(b.snapshot().text, '"Size"')
         b.select_ref(ref, "Large")
-        assert b.page.inner_text("#size-out") == "size=Large"
+        assert inner_text(b, "#size-out") == "size=Large"
 
 
 def test_choices_of_a_dropdown_with_no_aria_are_listed_after_the_click_that_opened_it(site):
@@ -212,7 +212,7 @@ def test_choices_of_a_dropdown_with_no_aria_are_listed_after_the_click_that_open
         text = b.snapshot().text
         assert 'option "Small"' in text and 'option "Large"' in text
         b.click_ref(ref_of(text, 'option "Medium"'))                    # the model can simply click what it sees
-        assert b.page.inner_text("#size-out") == "size=Medium"
+        assert inner_text(b, "#size-out") == "size=Medium"
 
 
 def test_select_on_a_dropdown_the_model_already_opened_does_not_close_it(site):
@@ -222,7 +222,7 @@ def test_select_on_a_dropdown_the_model_already_opened_does_not_close_it(site):
         b.click_ref(ref)                                                 # opened by the model's own click
         b.snapshot()
         assert b.select_ref(ref, "Large") == f'selected "Large" in #{ref}'
-        assert b.page.inner_text("#size-out") == "size=Large"
+        assert inner_text(b, "#size-out") == "size=Large"
 
 
 def test_the_listed_choices_go_away_with_the_dropdown(site):
@@ -242,7 +242,7 @@ def test_select_picks_a_suggestion_after_typing(site):
         b.snapshot()                                  # the suggestions are on the page now
         assert "more than one" in _err(lambda: b.select_ref(ref, "ch"))
         b.select_ref(ref, "Chicago")
-        assert b.page.inner_text("#city-out") == "city=Chicago"
+        assert inner_text(b, "#city-out") == "city=Chicago"
 
 
 def test_select_errors_list_what_is_showing(site):
@@ -258,7 +258,7 @@ def test_a_native_select_still_works_and_a_heading_is_not_a_dropdown(site):
         b.goto(site("form.html"))
         snap = b.snapshot().text
         b.select_ref(ref_of(snap, "Country"), "Germany")
-        assert b.page.input_value("#country") == "de"
+        assert field_value(b, "#country") == "de"
         assert "not a dropdown" in _err(lambda: b.select_ref(ref_of(snap, "Order form"), "x"))
 
 

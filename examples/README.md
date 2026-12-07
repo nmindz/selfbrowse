@@ -12,7 +12,7 @@ Each file runs on its own. `04` and `10` use the demo shop in `benchmarks/compar
 | `04_guardrails.py` | Domain limits, risky-click approval, PII masking (`RedactPII`), injection watch, budgets |
 | `05_custom_guardrail.py` | Writing your own guardrail |
 | `06_handoff.py` | Handing the browser to a person (CAPTCHA, 2FA, approvals) with a custom handler |
-| `07_real_chrome_and_stealth.py` | Real Chrome, saved profile, Patchright, to cut bot blocks |
+| `07_real_chrome_and_profile.py` | A visible Chrome and a saved profile, to cut bot blocks |
 | `08_tracing.py` | Traces, prompt visibility, redaction, OpenTelemetry |
 | `09_learning.py` | Site learning and inspecting what was learned |
 | `10_shopping_safely.py` | A checkout-style task with approvals, budget and enough steps |

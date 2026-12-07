@@ -25,7 +25,7 @@ Selfbrowse is an open-source Python browser agent for LLMs, built for safe brows
 Most browser agents give the model a lot of trust: a screenshot or a large slice of the page, your data as it appears on screen, and sometimes the power to run code it wrote. Selfbrowse gives it less of each, which makes it careful enough for sites you are signed in to and cheap enough for a model on your laptop.
 
 ```bash
-pip install selfbrowse && playwright install chromium
+pip install selfbrowse      # drives the Google Chrome already on your computer
 selfbrowse "Open news.ycombinator.com and tell me the title of the top story."
 ```
 
@@ -85,7 +85,12 @@ Selfbrowse is one loop with a browser on one side and a model on the other. Guar
 
 ```bash
 pip install selfbrowse
-playwright install chromium        # or use your installed Chrome with --channel chrome
+```
+
+Selfbrowse starts your installed Google Chrome (or Chromium, or Microsoft Edge with `--channel`) as a plain process and drives it over the Chrome DevTools Protocol, the way [nodriver](https://github.com/ultrafunkamsterdam/nodriver) does: no WebDriver, no automation switches, no bundled browser to download. `navigator.webdriver` stays false and a headless run reports itself as Chrome, not HeadlessChrome.
+
+```bash
+selfbrowse --channel msedge "..."      # another installed browser
 ```
 
 With Claude (set the key in your own shell):
@@ -219,7 +224,6 @@ What comes next is in the [roadmap](https://github.com/rinshadkk/selfbrowse/blob
 git clone https://github.com/rinshadkk/selfbrowse && cd selfbrowse
 python3 -m venv .venv && source .venv/bin/activate
 pip install -e '.[dev]'
-playwright install chromium
 python -m pytest -q
 ```
 

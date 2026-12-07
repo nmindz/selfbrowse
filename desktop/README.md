@@ -28,7 +28,7 @@ The interface from `design/prototype.html` is built:
 - **My info**: forms of personal details, each field set to *Only me* (the model gets a `<secret:NAME>` placeholder and Selfbrowse types the value), *Model may see*, or *Don't use*. Stored encrypted with the operating system keychain (Electron `safeStorage`). Card numbers are refused.
 - **Flows**: save a successful run, replay it with no model, and share it. The share sheet lists everything in the file and replaces personal values it finds (values from My info, emails, phone and card numbers) before you save it.
 
-- **Browser** (next to the model setting): remember logins in a profile folder, use the installed Chrome, and an optional stealth mode (needs `patchright`, not installed by default). "Clear browser data" forgets every login.
+- **Browser** (next to the model setting): remember logins in a profile folder. Runs always use the Chrome installed on the computer. "Clear browser data" forgets every login.
 
 Not yet: confirm dialogs for risky actions, importing a flow file, publishing or links, run history, settings, packaging and signing. The prototype's "Ask first" setting and the removed-bar redaction need library changes and are not built.
 
@@ -46,7 +46,7 @@ folder, so it needs no Python.
 - **Unsigned.** macOS will warn on first launch. Open it with right-click > Open, or run `xattr -dr com.apple.quarantine /Applications/Selfbrowse.app`.
   Signing and notarizing need a Developer ID Application certificate; set `mac.identity` and the notarization settings in `package.json` when you have one.
 - **Needs Google Chrome.** The packaged app drives the Chrome installed on the computer. It does not bundle a browser.
-- **Left out:** Patchright stealth mode (it says "Not included in this build"). Presidio is not inside the app but can be added from it, see below.
+- **Left out:** Presidio is not inside the app but can be added from it, see below.
 - Apple Silicon only. An Intel build needs the backend frozen on an Intel Mac.
 
 ### The Presidio add-on
@@ -78,7 +78,7 @@ The agent drives its own Chromium (headless by default). The backend mirrors it 
 - When the agent needs you (a bot check, a login, a model request for help) the window shows what it needs and gives you the browser. **I'm done, continue** hands it back.
 - **Stop** works during a model call, not only between steps.
 - Why a mirror and not an embedded browser view: embedding needs Electron's debugging port, which exposes the whole app (including its own window and the backend token) to any program on the computer, and the agent could see and switch to the app's own tab. The mirror adds no exposure.
-- Playwright's synchronous API only delivers frames while its thread is inside a Playwright call, so `backend/live.py` runs the model call in a helper thread and pumps the browser every 50 ms meanwhile.
+- Screencast frames arrive on Selfbrowse's DevTools event thread, but your input and Stop must reach the agent thread, so `backend/live.py` runs the model call in a helper thread and pumps the browser every 50 ms meanwhile.
 - Known limits: a little lag, no native scrolling feel or IME, and the frame is a picture of the page, not the browser's own chrome (tabs, address bar).
 
 ## Models on this computer

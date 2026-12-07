@@ -85,13 +85,27 @@ def test_goto_a_local_address(site, tmp_path, task, kw, opened):
 
 @pytest.mark.browser
 def test_a_link_to_a_local_address_is_not_requested(site, tmp_path):
+    import threading
+    from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+
     from tests.test_browser_tools import ref_of
 
-    with Browser() as b:
-        b.start()
-        b.page.route("https://public.example.com/**", lambda r: r.fulfill(
-            content_type="text/html", body=f'<a href="{site("shop.html")}">Admin</a>'))
-        b.goto("https://public.example.com/")
+    class Public(BaseHTTPRequestHandler):
+        def do_GET(self):
+            self.send_response(200)
+            self.send_header("content-type", "text/html")
+            self.end_headers()
+            self.wfile.write(f'<a href="{site("shop.html")}">Admin</a>'.encode())
+
+        def log_message(self, *args):
+            pass
+
+    server = ThreadingHTTPServer(("127.0.0.1", 0), Public)
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+    # the browser resolves public.example.com to the stand-in server; the guardrails still see a public name
+    port = server.server_address[1]
+    with Browser(args=[f"--host-resolver-rules=MAP public.example.com 127.0.0.1:{port}"]) as b:
+        b.goto(f"http://public.example.com:{port}/")
         ref = ref_of(b.snapshot().text, "Admin")
         res = BrowseAgent("follow the link", llm=ScriptedLLM([("click", {"ref": ref}), DONE]), browser=b,
                           home=tmp_path, learn=False).run()

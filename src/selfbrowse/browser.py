@@ -1,5 +1,7 @@
 """
-A thin synchronous browser wrapper (Playwright, or Patchright for stealth).
+A thin synchronous browser wrapper that drives an installed Chrome over the DevTools Protocol, the way nodriver
+does: the browser is started as a plain process with no automation switches, no WebDriver sits in between, and
+page scripts run in isolated worlds without ``Runtime.enable``.
 
 Its main job is the page *snapshot*: a short numbered list of what a person could click or
 type into right now, e.g. ``#7 link "Add to cart" →/cart``. That list is what the model
@@ -8,11 +10,22 @@ reads instead of a screenshot or a raw DOM, which is where most of the token sav
 from __future__ import annotations
 
 import base64
+import json
+import secrets
 import sys
+import threading
+import time
+import urllib.request
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import Any
+from typing import Any, Callable
 from urllib.parse import urlparse
+
+from .cdp.connection import CDPError, Connection, ContextLost, Session
+from .cdp.context import Context
+from .cdp.launch import LaunchError, Launched, find_browser, launch, stop
+from .cdp.page import Frame, Page
+from .cdp.video import ffmpeg_path
 
 # ── the in-page scripts ─────────────────────────────────────────────────────────────
 # Shared helper, prepended to every script below: collect elements through open shadow roots
@@ -72,20 +85,43 @@ const untruncate = (t, el) => {
 # Runs in every page before its own scripts. A page that listens for drop or dragstart tells us which elements
 # take part in drag and drop, even when they are plain <div>s with no markup. (Frameworks that listen on the
 # page root instead are invisible to this; draggable="true" and ondrop="" attributes are read from the page.)
+# It runs in the page's own world, where the listeners are; the snapshot runs in an isolated one, so it asks with
+# an event named by a per-browser token and the watcher answers by firing one on each element it knows.
 _DND_WATCH_JS = r"""
 (() => {
-  if (window.__sb) return;
-  const sb = window.__sb = { drop: [], drag: [] };
+  const K = '__TOKEN__';
+  const drop = [], drag = [];
   const add = (list, el) => { if (el && el.nodeType === 1 && list.length < 300 && !list.includes(el)) list.push(el); };
   const orig = EventTarget.prototype.addEventListener;
   EventTarget.prototype.addEventListener = function (type, ...rest) {
     try {
-      if (type === 'drop' || type === 'dragover') add(sb.drop, this);
-      else if (type === 'dragstart') add(sb.drag, this);
+      if (type === 'drop' || type === 'dragover') add(drop, this);
+      else if (type === 'dragstart') add(drag, this);
     } catch (e) {}
     return orig.call(this, type, ...rest);
   };
+  orig.call(document, K + 'q', () => {
+    const tell = (list, kind) => { for (const el of list) if (el.isConnected) el.dispatchEvent(new Event(K + kind, { bubbles: true, composed: true })); };
+    tell(drop, 'd'); tell(drag, 'g');
+  }, true);
 })();
+"""
+
+# The isolated-world side of the exchange above: the elements the page listens on for drag and drop.
+_DND_LISTS_JS = r"""
+const dndLists = (k) => {
+  const out = { drop: [], drag: [] };
+  if (!k) return out;
+  const take = (list) => (e) => { const t = e.composedPath()[0]; if (t && t.nodeType === 1 && !list.includes(t)) list.push(t); };
+  const onDrop = take(out.drop), onDrag = take(out.drag);
+  document.addEventListener(k + 'd', onDrop, true);
+  document.addEventListener(k + 'g', onDrag, true);
+  try { document.dispatchEvent(new Event(k + 'q')); } finally {
+    document.removeEventListener(k + 'd', onDrop, true);
+    document.removeEventListener(k + 'g', onDrag, true);
+  }
+  return out;
+};
 """
 
 # The browser's name and brand details, as a page sees them (only on a secure page).
@@ -180,7 +216,7 @@ _POPUP_OPTIONS_JS = "([want, near]) => {" + _JS_HELPERS + _FLOATING_NEAR_JS + r"
 }
 """
 
-_SNAPSHOT_JS = "(arg) => { const maxEls = typeof arg === 'number' ? arg : arg.max; const near = typeof arg === 'object' && arg ? arg.near : null;" + _UNTRUNCATE_JS + _JS_HELPERS + _FLOATING_NEAR_JS + r"""
+_SNAPSHOT_JS = "(arg) => { const maxEls = arg.max; const near = arg.near || null;" + _UNTRUNCATE_JS + _JS_HELPERS + _FLOATING_NEAR_JS + _DND_LISTS_JS + r"""
   const SEL = [
     'a[href]', 'button', 'input:not([type="hidden"])', 'textarea', 'select', 'summary',
     '[role="button"]', '[role="link"]', '[role="textbox"]', '[role="checkbox"]', '[role="radio"]',
@@ -189,7 +225,7 @@ _SNAPSHOT_JS = "(arg) => { const maxEls = typeof arg === 'number' ? arg : arg.ma
     '[contenteditable=""]', '[contenteditable="true"]', 'h1', 'h2', 'h3',
     '[draggable="true"]', '[ondragstart]', '[ondrop]', '[ondragover]',
   ];
-  const sb = window.__sb || { drop: [], drag: [] };
+  const sb = dndLists(arg.dnd);
   const seen = new Set(), els = [];
   const collect = (root) => {
     root.querySelectorAll('[data-sb-file]').forEach(e => e.removeAttribute('data-sb-file'));
@@ -199,8 +235,6 @@ _SNAPSHOT_JS = "(arg) => { const maxEls = typeof arg === 'number' ? arg : arg.ma
     for (const host of root.querySelectorAll('*')) if (host.shadowRoot) collect(host.shadowRoot);
   };
   collect(document);
-  sb.drop = sb.drop.filter(e => e.isConnected);
-  sb.drag = sb.drag.filter(e => e.isConnected);
   for (const el of sb.drop.concat(sb.drag)) if (!seen.has(el)) { seen.add(el); els.push(el); }
   // the choices of an open custom dropdown belong in the list too (the popup an aria-expanded control points at)
   const popupItems = new Set();
@@ -303,8 +337,7 @@ _SNAPSHOT_JS = "(arg) => { const maxEls = typeof arg === 'number' ? arg : arg.ma
 }
 """
 
-_VISIBLE_TEXT_JS = _UNTRUNCATE_JS + r"""
-(arg) => {
+_VISIBLE_TEXT_JS = "(arg) => {" + _UNTRUNCATE_JS + r"""
   const maxChars = typeof arg === 'number' ? arg : arg.max, whole = typeof arg === 'object' && !!arg.whole;
   const vh = window.innerHeight, vw = window.innerWidth;
   const out = []; let last = null, len = 0;
@@ -408,6 +441,19 @@ _FIND_JS = r"""
 """
 
 
+# The first element matching a selector, looking through open shadow roots too.
+_DEEP_QUERY_JS = r"""(() => {
+  const sel = %s;
+  const find = (root) => {
+    const hit = root.querySelector(sel);
+    if (hit) return hit;
+    for (const el of root.querySelectorAll('*')) if (el.shadowRoot) { const inner = find(el.shadowRoot); if (inner) return inner; }
+    return null;
+  };
+  return find(document);
+})()"""
+
+
 _KEY_ALIASES = {
     "down": "ArrowDown", "up": "ArrowUp", "left": "ArrowLeft", "right": "ArrowRight",
     "arrowdown": "ArrowDown", "arrowup": "ArrowUp", "arrowleft": "ArrowLeft", "arrowright": "ArrowRight",
@@ -421,19 +467,22 @@ _KEY_ALIASES = {
 
 
 def normalize_key(key: str) -> str:
-    """Accept the names models actually use ("Down", "Return", "ctrl+a") and give Playwright its own."""
+    """Accept the names models actually use ("Down", "Return", "ctrl+a") and give the browser the DOM key names."""
     key = (key or "").strip()
     if len(key) > 1 and "+" in key.strip("+"):
         return "+".join(normalize_key(part) for part in key.split("+"))
     return _KEY_ALIASES.get(key.lower(), key)
 
 
-# Names Playwright accepts for BrowserContext.grant_permissions.
-PERMISSIONS = frozenset({
-    "geolocation", "notifications", "camera", "microphone", "clipboard-read", "clipboard-write",
-    "midi", "midi-sysex", "payment-handler", "background-sync", "accelerometer", "gyroscope",
-    "magnetometer", "ambient-light-sensor", "accessibility-events", "storage-access",
-})
+# Permission names callers use, and the browser's own names for them (Browser.grantPermissions).
+_CDP_PERMISSIONS = {
+    "geolocation": "geolocation", "notifications": "notifications", "camera": "videoCapture", "microphone": "audioCapture",
+    "clipboard-read": "clipboardReadWrite", "clipboard-write": "clipboardSanitizedWrite", "midi": "midi",
+    "midi-sysex": "midiSysex", "payment-handler": "paymentHandler", "background-sync": "backgroundSync",
+    "accelerometer": "sensors", "gyroscope": "sensors", "magnetometer": "sensors", "ambient-light-sensor": "sensors",
+    "accessibility-events": "accessibilityEvents", "storage-access": "storageAccess",
+}
+PERMISSIONS = frozenset(_CDP_PERMISSIONS)
 DIALOG_POLICIES = ("auto", "accept", "dismiss")
 
 
@@ -458,26 +507,31 @@ class Snapshot:
     title: str = ""
 
 
-def _main_frame(request: Any) -> bool:
-    try:
-        return request.frame.parent_frame is None
-    except Exception:
-        return True                                        # a new tab's first request has no frame yet
+def _browser_ws(url: str, headers: dict[str, str]) -> str:
+    """The browser-wide DevTools websocket behind a ``ws(s)://`` address or an ``http(s)://host:port`` endpoint."""
+    if url.startswith(("ws://", "wss://")):
+        return url
+    if not url.startswith(("http://", "https://")):
+        raise BrowserError(f"cdp_url must start with ws://, wss://, http:// or https://, not {url!r}.")
+    req = urllib.request.Request(url.rstrip("/") + "/json/version", headers=headers)
+    with urllib.request.urlopen(req, timeout=10) as resp:
+        return str(json.load(resp)["webSocketDebuggerUrl"])
 
 
 class Browser:
     """
     Args:
         headless: run without a visible window.
-        channel: ``"chrome"`` / ``"msedge"`` to use an installed browser. By default the bundled
-            Chromium is tried first, then installed Chrome.
-        executable_path: path to a specific browser binary.
-        user_data_dir: keep cookies and logins between runs in this folder.
-        viewport: (width, height).
+        channel: ``"chrome"``, ``"chromium"`` or ``"msedge"``: which installed browser to start. By default
+            Google Chrome is used, then Chromium, then Microsoft Edge.
+        executable_path: path to a specific Chromium-based browser binary.
+        user_data_dir: keep cookies and logins between runs in this folder. Without it every run gets a fresh,
+            throwaway profile.
+        viewport: (width, height) of the page area. The window is sized to fit it; nothing is emulated.
         args: extra command-line flags for the browser (for example ``["--window-position=-2400,-2400"]``).
-        stealth: use Patchright (``pip install selfbrowse[stealth]``) to hide common automation tells.
-        record_video_dir: folder to record a video of each page (WebM, at the viewport size). The files are
-            finished when the browser closes; :meth:`video_paths` lists them. Shows the page, not the window.
+        record_video_dir: folder to record a video of each page (WebM, at the viewport size; needs ``ffmpeg`` on
+            the PATH). The files are finished when the browser closes; :meth:`video_paths` lists them. Shows the
+            page, not the window.
         cdp_url: attach to a browser that is already running and exposes the Chrome DevTools Protocol
             (``wss://...`` from a cloud provider, or ``http://localhost:9222`` for a local Chrome started
             with ``--remote-debugging-port``) instead of launching one. Selfbrowse uses the browser's
@@ -496,7 +550,6 @@ class Browser:
         executable_path: str | None = None,
         user_data_dir: str | Path | None = None,
         viewport: tuple[int, int] = (1280, 800),
-        stealth: bool = False,
         args: "list[str] | None" = None,
         screenshot_quality: int = 60,
         timeout_ms: int = 15000,
@@ -527,7 +580,7 @@ class Browser:
         self.permissions = list(permissions or [])
         self.dialogs = dialogs
         self.record_video_dir = Path(record_video_dir).expanduser() if record_video_dir else None
-        self._videos: list[Any] = []
+        self._videos: list[Path] = []
         self.on_dialog: "Callable[[dict[str, Any]], bool | None] | None" = None   # may veto accepting
         self._nav_check: "Callable[[str], tuple[str, str] | None] | None" = None
         self._refused: list[tuple[str, str, str]] = []     # navigations stopped before any request was made
@@ -537,125 +590,107 @@ class Browser:
         self.executable_path = executable_path
         self.user_data_dir = Path(user_data_dir).expanduser() if user_data_dir else None
         self.viewport = viewport
-        self.stealth = stealth
         self.args = list(args or [])
         self.screenshot_quality = max(10, min(95, screenshot_quality))
         self.timeout_ms = timeout_ms
         self.max_elements = max_elements
-        self._pw = self._browser = self._context = self._page = None
+        self._conn: Connection | None = None
+        self._ctx: Context | None = None
+        self._launched: Launched | None = None
+        self._page: Page | None = None
+        self._dnd_token = "sb" + secrets.token_hex(6)   # names the events the drag watcher answers on
         self._elements: list[dict[str, Any]] = []
         self._click_point: tuple[str, int, int] | None = None   # (url, x, y) of the last click: where a dropdown may have opened
-        self._frames: list[Any] = []                    # frames the latest snapshot read; el["frame"] indexes this
+        self._frames: list[Frame] = []                  # frames the latest snapshot read; el["frame"] indexes this
 
     # ── lifecycle ──────────────────────────────────────────────────────────────────
     def start(self) -> "Browser":
         if self._page is not None:
             return self
-        if self.stealth:
-            try:
-                from patchright.sync_api import sync_playwright
-            except ImportError as exc:
-                raise BrowserError("stealth=True needs Patchright: pip install 'selfbrowse[stealth]'") from exc
-        else:
-            from playwright.sync_api import sync_playwright
-
-        self._pw = sync_playwright().start()
-        chromium = self._pw.chromium
-        if self.cdp_url or self.cloud:
-            self._connect_remote(chromium)
-            return self._finish_start()
-        ctx_kwargs: dict[str, Any] = {"viewport": {"width": self.viewport[0], "height": self.viewport[1]}}
-        if self.record_video_dir:
-            self.record_video_dir.mkdir(parents=True, exist_ok=True)
-            ctx_kwargs["record_video_dir"] = str(self.record_video_dir)
-            ctx_kwargs["record_video_size"] = {"width": self.viewport[0], "height": self.viewport[1]}
-        last: Exception | None = None
-        for channel in ([self.channel] if self.channel else [None, "chrome"]):
-            kwargs: dict[str, Any] = {"headless": self.headless}
-            if self.args:
-                kwargs["args"] = self.args
-            if channel:
-                kwargs["channel"] = channel
-            if self.executable_path:
-                kwargs["executable_path"] = self.executable_path
-            try:
-                if self.user_data_dir:
-                    self.user_data_dir.mkdir(parents=True, exist_ok=True)
-                    self._context = chromium.launch_persistent_context(str(self.user_data_dir), **kwargs, **ctx_kwargs)
-                else:
-                    self._browser = chromium.launch(**kwargs)
-                    self._context = self._browser.new_context(**ctx_kwargs)
-                break
-            except Exception as exc:                    # try the next channel
-                last = exc
-        else:
-            self._pw.stop()
-            self._pw = None
-            raise BrowserError(
-                "Could not start a browser. Install one with `playwright install chromium`, "
-                f"or install Google Chrome. Last error: {last}"
-            )
-
-        return self._finish_start()
-
-    def _connect_remote(self, chromium: Any) -> None:
-        """Attach to a CDP endpoint, starting a cloud session first if there is a provider."""
-        url, headers = self.cdp_url, self.cdp_headers
+        remote = bool(self.cdp_url or self.cloud)
+        ffmpeg = ffmpeg_path() if self.record_video_dir else None
+        if self.record_video_dir and not ffmpeg:
+            raise BrowserError("record_video_dir needs ffmpeg on the PATH (macOS: brew install ffmpeg; "
+                               "Debian/Ubuntu: apt install ffmpeg).")
+        headers: dict[str, str] = {}
         try:
-            if self.cloud:
-                target = self.cloud.open()
-                url, headers, self.live_view_url = target.url, {**target.headers, **headers}, target.live_view_url
-            self._browser = chromium.connect_over_cdp(url, headers=headers or None, timeout=30000)
+            if remote:
+                url, headers = self.cdp_url or "", self.cdp_headers
+                if self.cloud:
+                    target = self.cloud.open()
+                    url, headers, self.live_view_url = target.url, {**target.headers, **headers}, target.live_view_url
+                ws_url = _browser_ws(url, headers)
+            else:
+                exe = self.executable_path or find_browser(self.channel)
+                self._launched = launch(exe, headless=self.headless, user_data_dir=self.user_data_dir,
+                                        window=self.viewport, extra_args=self.args)
+                ws_url = self._launched.ws_url
+            self._conn = Connection(ws_url, headers)
+        except LaunchError as exc:
+            self.close()
+            raise BrowserError(f"Could not start a browser: {exc}") from None
         except Exception as exc:
             self.close()
-            raise BrowserError(f"Could not connect to the remote browser: {exc}") from exc
-        # the provider's browser comes with a context (and usually a tab); a bare one may not
-        self._context = self._browser.contexts[0] if self._browser.contexts else self._browser.new_context()
+            if remote:
+                raise BrowserError(f"Could not connect to the remote browser: {exc}") from exc
+            raise BrowserError(f"Could not connect to the browser: {exc}") from exc
+        try:
+            self._finish_start(ffmpeg)
+        except Exception as exc:
+            self.close()
+            raise exc if isinstance(exc, BrowserError) else BrowserError(f"Could not set up the browser: {exc}") from exc
+        return self
 
-    def _finish_start(self) -> "Browser":
+    def _finish_start(self, ffmpeg: str | None) -> None:
+        assert self._conn is not None
+        browser = Session(self._conn, None)
+        identity = self._read_identity(browser)      # before the tab manager: its temporary tab is not "the page"
+        ctx = self._ctx = Context(self._conn, timeout=self.timeout_ms / 1000)
+        ctx.init_scripts = [_DND_WATCH_JS.replace("__TOKEN__", self._dnd_token)]
+        ctx.user_agent = identity
+        ctx.on_dialog = self._decide_dialog
+        ctx.on_refused = lambda who, why, url: self._refused.append((who, why, url))
+        if self.record_video_dir and ffmpeg:
+            self.record_video_dir.mkdir(parents=True, exist_ok=True)
+            ctx.video_dir, ctx.video_size, ctx.ffmpeg = self.record_video_dir, self.viewport, ffmpeg
+        if self._nav_check:
+            ctx.nav_check = self._nav_check
         if self.permissions:
             try:
-                self._context.grant_permissions(self.permissions)
-            except Exception as exc:
-                self.close()
-                raise BrowserError(f"Could not grant permissions {self.permissions}: {exc}") from exc
-        self._watched: set[int] = set()
-        try:                                           # learn which elements take part in drag and drop
-            self._context.add_init_script(_DND_WATCH_JS)
-        except Exception:
-            pass
-        self._identity = self._read_identity()         # before the listener: its temporary tab is not "the page"
-        self._context.on("page", self._on_new_page)    # follow links that open a new tab
-        self._page = self._context.pages[0] if self._context.pages else self._context.new_page()
-        self._page.set_default_timeout(self.timeout_ms)
-        self._watch_dialogs(self._page)                # new_page() may already have fired the event above
-        self._unmask_headless(self._page)
-        return self
+                browser.send("Browser.grantPermissions",
+                             {"permissions": sorted({_CDP_PERMISSIONS[p] for p in self.permissions})})
+            except CDPError as exc:
+                raise BrowserError(f"Could not grant permissions {self.permissions}: {exc}") from None
+        ctx.start()
+        pages = ctx.open_pages()
+        self._page = pages[0] if pages else ctx.new_page()
+        ctx.on_page = self._on_new_page                # follow links that open a new tab
+        if self._launched:
+            self._fit_viewport(browser)
+
+    def _fit_viewport(self, browser: Session) -> None:
+        """Grow the window by whatever its frame takes, so the page area is exactly ``viewport``."""
+        page = self.page
+        try:
+            inner = page.evaluate("[innerWidth, innerHeight]")
+            win = browser.send("Browser.getWindowForTarget", {"targetId": page.target_id})
+            dw, dh = self.viewport[0] - inner[0], self.viewport[1] - inner[1]
+            if dw or dh:
+                bounds = win["bounds"]
+                browser.send("Browser.setWindowBounds", {"windowId": win["windowId"], "bounds": {
+                    "width": bounds["width"] + dw, "height": bounds["height"] + dh}})
+                page.wait_for_timeout(150)
+        except (CDPError, TypeError, KeyError):
+            pass                                       # best effort: a window manager may refuse the size
 
     def refuse_navigations(self, check: "Callable[[str], tuple[str, str] | None]") -> None:
         """Stop page navigations (clicks, form posts, redirects, frames) to places ``check`` refuses, before the request
         is made. ``check(url)`` returns ``(who, reason)`` to refuse. Without this a click is only judged after the page has
-        loaded, by which time the site has already received the request and anything in it. Turns off Chromium's HTTP
-        cache for the context, because Playwright does that while it intercepts requests."""
+        loaded, by which time the site has already received the request and anything in it. Only document requests are
+        held for the check; images, scripts and the HTTP cache are left alone."""
         self._nav_check = check
-        if not getattr(self, "_routed", False):
-            self._routed = True
-            self._context.route("**/*", self._route)
-
-    def _route(self, route: Any) -> None:
-        try:
-            req = route.request
-            if self._nav_check and req.is_navigation_request() and (hit := self._nav_check(req.url)):
-                if _main_frame(req):                       # a refused frame inside a page is not the agent's action
-                    self._refused.append((hit[0], hit[1], req.url))
-                route.abort("blockedbyclient")
-                return
-        except Exception:
-            pass
-        try:
-            route.continue_()
-        except Exception:
-            pass
+        if self._ctx is not None:
+            self._ctx.refuse_navigations(check)
 
     def take_refused(self) -> list[tuple[str, str, str]]:
         """Navigations refused since the last call, as ``(guardrail, reason, url)``."""
@@ -664,46 +699,32 @@ class Browser:
 
     def video_paths(self) -> list[Path]:
         """Video files recorded so far, one per page (complete once the browser has closed)."""
-        return [p for p in self._videos if p]
+        return list(self._videos)
 
     def is_alive(self) -> bool:
         """False before :meth:`start`, and once the person closed the window or the browser process went away."""
-        if self._page is None:
+        if self._page is None or self._conn is None or self._ctx is None:
             return False
-        try:
-            if self._browser is not None and not self._browser.is_connected():
-                return False
-            return bool(self._open_pages())
-        except Exception:
-            return False
+        return self._conn.alive and bool(self._ctx.open_pages())
 
     def close(self) -> None:
-        self._videos = []
-        for page in self._open_pages() if self.record_video_dir else []:
-            try:
-                if page.video:
-                    self._videos.append(Path(page.video.path()))
-            except Exception:
-                pass
-        remote = bool(self.cdp_url or self.cloud)
-        # a remote browser's own context is not ours to close; closing the connection is enough
-        for obj in ((self._browser,) if remote else (self._context, self._browser)):
-            try:
-                if obj:
-                    obj.close()
-            except Exception:
-                pass
-        try:
-            if self._pw:
-                self._pw.stop()
-        except Exception:
-            pass
+        if self._ctx is not None:
+            self._videos = self._ctx.stop_recording()
+        if self._conn is not None:
+            if self._launched is not None:             # a remote browser is not ours to close; dropping the connection is enough
+                try:
+                    self._conn.send("Browser.close", timeout=5)
+                except CDPError:
+                    pass
+            self._conn.close()
+        if self._launched is not None:
+            stop(self._launched)
         if self.cloud:
             try:
                 self.cloud.close()
             except Exception:
                 pass
-        self._pw = self._browser = self._context = self._page = None
+        self._conn = self._ctx = self._launched = self._page = None
 
     def __enter__(self) -> "Browser":
         return self.start()
@@ -711,36 +732,57 @@ class Browser:
     def __exit__(self, *exc: object) -> None:
         self.close()
 
-    def _on_new_page(self, page: Any) -> None:
+    def _on_new_page(self, page: Page) -> None:
         self._page = page
-        page.set_default_timeout(self.timeout_ms)
-        self._watch_dialogs(page)
-        self._unmask_headless(page)
 
-    def _read_identity(self) -> dict[str, Any] | None:
-        """For stealth in headless mode: what to report instead of "HeadlessChrome", or None to change nothing.
+    def _read_identity(self, browser: Session) -> dict[str, Any] | None:
+        """For a headless browser: what to report instead of "HeadlessChrome", or None to change nothing.
 
         Overriding the user agent alone makes Chrome stop sending the ``sec-ch-ua`` headers and empties
         ``navigator.userAgentData``, so the brand details are read here and given back with the new name. They are
         only visible to a secure page, so a temporary tab is opened on an address that is answered locally."""
-        if not (self.stealth and self.headless):
-            return None
-        page = None
         try:
-            page = self._context.new_page()
-            page.route("**/*", lambda route: route.fulfill(content_type="text/html", body=""))   # never leaves this computer
-            page.goto("https://identity.selfbrowse.invalid/")
-            ua, data = page.evaluate(_IDENTITY_JS)
-        except Exception:
+            if "HeadlessChrome" not in browser.send("Browser.getVersion").get("userAgent", ""):
+                return None
+        except CDPError:
+            return None
+        assert self._conn is not None
+        conn, target, sid = self._conn, None, None
+        gone = threading.Event()
+
+        def detached(p: dict, _s: Any) -> None:
+            if p.get("sessionId") == sid:
+                gone.set()
+        try:
+            target = browser.send("Target.createTarget", {"url": "about:blank"})["targetId"]
+            sid = browser.send("Target.attachToTarget", {"targetId": target, "flatten": True})["sessionId"]
+            tab = Session(conn, sid)
+            tab.on("Fetch.requestPaused", lambda p, _s: tab.send("Fetch.fulfillRequest", {      # never leaves this computer
+                "requestId": p["requestId"], "responseCode": 200,
+                "responseHeaders": [{"name": "content-type", "value": "text/html"}], "body": ""}))
+            tab.send("Fetch.enable", {"patterns": [{"urlPattern": "*"}]})
+            tab.send("Page.navigate", {"url": "https://identity.selfbrowse.invalid/"})
+            deadline = time.monotonic() + 5
+            while time.monotonic() < deadline:
+                found = tab.send("Runtime.evaluate", {"expression": "location.protocol", "returnByValue": True})
+                if found.get("result", {}).get("value") == "https:":
+                    break
+                time.sleep(0.05)
+            res = tab.send("Runtime.evaluate", {"expression": f"({_IDENTITY_JS})()", "awaitPromise": True, "returnByValue": True})
+            ua, data = res["result"]["value"]
+        except (CDPError, KeyError, TypeError, ValueError):
             return None                                # better to leave the name as it is than to send half of it
         finally:
-            if page is not None:
+            if target is not None:
+                conn.on("Target.detachedFromTarget", detached)
                 try:
-                    page.close()
-                    if self.record_video_dir and page.video:
-                        page.video.delete()
-                except Exception:
+                    browser.send("Target.closeTarget", {"targetId": target})
+                    gone.wait(5)
+                except CDPError:
                     pass
+                conn.off("Target.detachedFromTarget", detached)
+                if sid:
+                    conn.drop_session(sid)
         if "HeadlessChrome" not in ua or not data or not data.get("brands"):
             return None
         for key in ("brands", "fullVersionList"):
@@ -751,26 +793,10 @@ class Browser:
             data[key] = list(seen.values())
         return {"userAgent": ua.replace("HeadlessChrome", "Chrome"), "userAgentMetadata": data}
 
-    def _unmask_headless(self, page: Any) -> None:
-        """Headless Chrome says "HeadlessChrome" in its user agent, which is the first thing bot checks read.
-        With stealth on, report plain "Chrome" instead, with the browser's own version and brand details."""
-        if not self._identity:
-            return
-        try:
-            self._context.new_cdp_session(page).send("Emulation.setUserAgentOverride", self._identity)
-        except Exception:
-            pass                                       # best effort: a page that cannot be patched still works
-
-    def _watch_dialogs(self, page: Any) -> None:
-        """Listen for dialogs on this page, once. A second listener would record every dialog twice."""
-        if id(page) not in self._watched:
-            self._watched.add(id(page))
-            page.on("dialog", self._on_dialog)
-
-    def _on_dialog(self, dialog: Any) -> None:
+    def _decide_dialog(self, dialog: dict[str, Any]) -> tuple[bool, str | None]:
         """alert / confirm / prompt / beforeunload. Record it, then accept or dismiss per policy."""
-        kind = dialog.type
-        info: dict[str, Any] = {"type": kind, "message": (dialog.message or "")[:300]}
+        kind = dialog["type"]
+        info: dict[str, Any] = {"type": kind, "message": (dialog.get("message") or "")[:300]}
         if self.dialogs == "accept":
             accept = True
         elif self.dialogs == "dismiss":
@@ -786,10 +812,7 @@ class Browser:
                 accept = False
         info["action"] = "accepted" if accept else "dismissed"
         self._dialog_log.append(info)
-        try:
-            dialog.accept() if accept else dialog.dismiss()
-        except Exception:
-            pass
+        return accept, None
 
     def pop_dialogs(self) -> list[dict[str, Any]]:
         """Dialogs that appeared since the last call (and what was done with them)."""
@@ -797,11 +820,11 @@ class Browser:
         return out
 
     @property
-    def page(self) -> Any:
-        if self._page is None:
+    def page(self) -> Page:
+        if self._page is None or self._ctx is None:
             raise BrowserError("Browser is not started. Use `with Browser() as b:` or call .start().")
-        if self._page.is_closed():                      # a popup closed itself: fall back to an open tab
-            open_pages = [p for p in self._context.pages if not p.is_closed()]
+        if self._page.closed:                           # a popup closed itself: fall back to an open tab
+            open_pages = self._ctx.open_pages()
             if not open_pages:
                 raise BrowserError("All browser tabs are closed.")
             self._page = open_pages[-1]
@@ -822,13 +845,13 @@ class Browser:
     def snapshot(self) -> Snapshot:
         """Numbered list of what is clickable or typeable in the current viewport (frames and shadow DOM included)."""
         near = self._click_point if self._click_point and self._click_point[0] == self.page.url else None
-        data = self._eval(_SNAPSHOT_JS, {"max": self.max_elements, "near": list(near[1:])} if near else self.max_elements)
+        data = self._eval(_SNAPSHOT_JS, {"max": self.max_elements, "near": list(near[1:]) if near else None, "dnd": self._dnd_token})
         page = self.page
         items = [dict(i, frame=0, lx=i["cx"], ly=i["cy"]) for i in data["items"]]
         total = data["total"]
         self._frames = [page.main_frame]
         for frame, ox, oy, box in self._child_frames(data["vw"], data["vh"]):
-            sub = self._eval_in(frame, _SNAPSHOT_JS, self.max_elements)
+            sub = self._eval_in(frame, _SNAPSHOT_JS, {"max": self.max_elements, "dnd": self._dnd_token})
             if not sub:
                 continue
             idx = len(self._frames)
@@ -896,39 +919,40 @@ class Browser:
             lines.append("[no interactive elements found — try screenshot, scroll or wait]")
         return Snapshot("\n".join(lines), list(self._elements), page.url, self.title)
 
-    def _child_frames(self, vw: int, vh: int, limit: int = 8) -> list[tuple[Any, float, float, dict[str, float]]]:
+    def _child_frames(self, vw: int, vh: int, limit: int = 8) -> list[tuple[Frame, float, float, dict[str, float]]]:
         """Visible iframes as (frame, content-left, content-top, box), positions relative to the main viewport."""
-        found = []
-        for frame in self.page.frames[1:]:
+        found: list[tuple[Frame, float, float, dict[str, float]]] = []
+        try:
+            frames = self.page.frames()[1:]
+        except CDPError:
+            return found
+        for frame in frames:
             if len(found) >= limit:
                 break
             try:
-                if frame.is_detached():
-                    continue
-                handle = frame.frame_element()
-                box = handle.bounding_box()
-                if not box or box["width"] < 10 or box["height"] < 10:
-                    continue
-                if box["x"] + box["width"] < 0 or box["y"] + box["height"] < 0 or box["x"] > vw or box["y"] > vh:
-                    continue
-                inset = handle.evaluate(
-                    "el => { const cs = getComputedStyle(el);"
-                    " return [el.clientLeft + parseFloat(cs.paddingLeft || 0), el.clientTop + parseFloat(cs.paddingTop || 0)]; }")
-            except Exception:
+                where = frame.box()
+            except CDPError:
+                continue                               # detached, or not laid out (display: none)
+            if where is None:
                 continue
-            found.append((frame, box["x"] + inset[0], box["y"] + inset[1], box))
+            box, left, top = where
+            if box["width"] < 10 or box["height"] < 10:
+                continue
+            if box["x"] + box["width"] < 0 or box["y"] + box["height"] < 0 or box["x"] > vw or box["y"] > vh:
+                continue
+            found.append((frame, left, top, box))
         return found
 
-    def _eval_in(self, frame: Any, script: str, arg: Any) -> Any:
+    def _eval_in(self, frame: Frame, script: str, arg: Any) -> Any:
         """evaluate inside one frame; None if the frame is gone or still loading."""
         try:
             return frame.evaluate(script, arg)
-        except Exception:
+        except CDPError:
             return None
 
     # ── tabs ────────────────────────────────────────────────────────────────────────
-    def _open_pages(self) -> list[Any]:
-        return [p for p in self._context.pages if not p.is_closed()] if self._context else []
+    def _open_pages(self) -> list[Page]:
+        return self._ctx.open_pages() if self._ctx else []
 
     def tab_summary(self) -> str:
         """One line naming the open tabs, or '' when there is only one."""
@@ -982,7 +1006,7 @@ class Browser:
         whole=True reads the entire page, not only the part in view (still limited to max_chars)."""
         arg: Any = {"max": max_chars, "whole": True} if whole else max_chars
         text = self._eval(_VISIBLE_TEXT_JS, arg)
-        if len(self.page.frames) > 1 and len(text) < max_chars:
+        if len(text) < max_chars:
             vw, vh = self.viewport
             for frame, _, _, _ in self._child_frames(vw, vh):
                 extra = self._eval_in(frame, _VISIBLE_TEXT_JS, ({"max": max_chars - len(text), "whole": True} if whole else max_chars - len(text)))
@@ -998,15 +1022,9 @@ class Browser:
         for _ in range(4):
             try:
                 return self.page.evaluate(script, arg)
-            except Exception as exc:
-                msg = str(exc)
-                if "context was destroyed" not in msg and "Target closed" not in msg and "navigating" not in msg:
-                    raise
+            except ContextLost as exc:
                 last = exc
-                try:
-                    self.page.wait_for_load_state("domcontentloaded", timeout=5000)
-                except Exception:
-                    pass
+                self.page.wait_for_load(5)
                 self.page.wait_for_timeout(500)
         raise BrowserError(f"page kept navigating: {last}")
 
@@ -1060,7 +1078,7 @@ class Browser:
     def goto(self, url: str) -> str:
         if "://" not in url:
             url = "https://" + url
-        self.page.goto(url, wait_until="domcontentloaded")
+        self.page.goto(url)
         self._settle()
         return self.page.url
 
@@ -1085,7 +1103,7 @@ class Browser:
             raise BrowserError(f"No element #{ref} in the latest page list; refs change after every page change.")
         if not el.get("options"):
             return self._select_custom(ref, el, option)
-        frame = self._frames[el.get("frame", 0)] if self._frames else self.page.main_frame
+        frame = self._frame_of(el)
         res = self._eval_in(frame, _SELECT_JS, [el["lx"], el["ly"], option])
         if not res:
             raise BrowserError("the page changed before the option could be chosen; read the new list and try again")
@@ -1095,7 +1113,7 @@ class Browser:
         self._settle()
         return f'selected "{res["chosen"]}" in #{ref}'
 
-    def _frame_of(self, el: dict[str, Any]) -> Any:
+    def _frame_of(self, el: dict[str, Any]) -> Frame:
         return self._frames[el.get("frame", 0)] if self._frames else self.page.main_frame
 
     def _select_custom(self, ref: int, el: dict[str, Any], option: str) -> str:
@@ -1136,31 +1154,64 @@ class Browser:
         el = self._el(ref)
         if el is None:
             raise BrowserError(f"No element #{ref} in the latest page list; refs change after every page change.")
-        name = Path(path).name
+        file = Path(path).expanduser().resolve()
+        name = file.name
+        if not file.is_file():
+            raise BrowserError(f"could not attach {name} to #{ref}: no such file")
         if el.get("file"):
             frame = self._frame_of(el)
             try:
-                frame.locator(f'[data-sb-file="{el["fileId"]}"]').first.set_input_files(path, timeout=8000)
-            except Exception as exc:
+                node = frame.object_id(_DEEP_QUERY_JS % json.dumps(f'[data-sb-file="{el["fileId"]}"]'))
+                if not node:
+                    raise CDPError("the file input is no longer on the page")
+                frame.session.send("DOM.setFileInputFiles", {"files": [str(file)], "objectId": node})
+            except CDPError as exc:
                 raise BrowserError(f"could not attach {name} to #{ref}: {str(exc).splitlines()[0][:120]}") from None
-        else:
-            try:
-                with self.page.expect_file_chooser(timeout=4000) as chooser:
-                    self.page.mouse.click(el["cx"], el["cy"])
-                chooser.value.set_files(path)
-            except Exception:
-                raise BrowserError(f'#{ref} "{el["text"][:40]}" did not open a file picker. '
-                                   "Use a control with the role file, or the button that says upload or choose file.") from None
+        elif not self._upload_through_picker(el, file):
+            raise BrowserError(f'#{ref} "{el["text"][:40]}" did not open a file picker. '
+                               "Use a control with the role file, or the button that says upload or choose file.")
         self.page.wait_for_timeout(300)
         self._settle()
         return f'attached "{name}" to #{ref} "{el["text"][:40]}"'
+
+    def _upload_through_picker(self, el: dict[str, Any], file: Path) -> bool:
+        """Click a button that opens a file picker and answer the picker with ``file``, without showing it."""
+        page = self.page
+        sessions = page.all_sessions()
+        opened: list[tuple[Session, int]] = []
+        got = threading.Event()
+
+        def chooser(p: dict, sid: Any) -> None:
+            opened.append((Session(page.session.conn, sid), p["backendNodeId"]))
+            got.set()
+        for s in sessions:
+            s.on("Page.fileChooserOpened", chooser)
+        try:
+            for s in sessions:
+                s.send("Page.setInterceptFileChooserDialog", {"enabled": True})
+            page.mouse.click(el["cx"], el["cy"])
+            if not got.wait(4):
+                return False
+            owner, node = opened[0]
+            owner.send("DOM.setFileInputFiles", {"files": [str(file)], "backendNodeId": node})
+            return True
+        except CDPError:
+            return False
+        finally:
+            for s in sessions:
+                s.off("Page.fileChooserOpened", chooser)
+                try:
+                    s.send("Page.setInterceptFileChooserDialog", {"enabled": False})
+                except CDPError:
+                    pass
 
     def has_drag_targets(self) -> bool:
         """Does the latest page list contain something to drag or drop onto?"""
         return any(e.get("drag") or e.get("drop") for e in self._elements)
 
     def drag_ref(self, ref: int, to_ref: int) -> str:
-        """Press on #ref, move to #to_ref and let go (mouse events, so HTML5 and script-driven drag and drop both run)."""
+        """Press on #ref, move to #to_ref and let go. An HTML5 drag the page starts is carried by drag events, anything
+        else by plain mouse events, so both kinds of drag and drop run."""
         a, b = self._el(ref), self._el(to_ref)
         for r, e in ((ref, a), (to_ref, b)):
             if e is None:
@@ -1168,9 +1219,7 @@ class Browser:
         if ref == to_ref:
             raise BrowserError("drag needs two different elements: the one to pick up and the one to drop it on.")
         m = self.page.mouse
-        m.move(a["cx"], a["cy"])
-        m.down()
-        m.move(a["cx"] + 8, a["cy"] + 8, steps=3)                    # a first small move starts the drag
+        m.drag_start(a["cx"], a["cy"])                                # a first small move starts the drag
         m.move(b["cx"], b["cy"], steps=18)
         self.page.wait_for_timeout(150)
         m.up()
@@ -1215,7 +1264,10 @@ class Browser:
         return f"typed {len(text)} character(s)"
 
     def press(self, key: str) -> str:
-        self.page.keyboard.press(normalize_key(key))
+        try:
+            self.page.keyboard.press(normalize_key(key))
+        except ValueError as exc:
+            raise BrowserError(f"{exc} Use a key name such as Enter, Tab, Escape, ArrowDown or Control+A.") from None
         self._settle()
         return f"pressed {key}"
 
@@ -1225,9 +1277,9 @@ class Browser:
         return f"scrolled {direction} {abs(amount)}px"
 
     def back(self) -> str:
-        resp = self.page.go_back(wait_until="domcontentloaded")
+        went = self.page.go_back()
         self._settle()
-        return "went back" if resp else "nothing to go back to"
+        return "went back" if went else "nothing to go back to"
 
     def wait(self, seconds: float) -> str:
         seconds = max(0.1, min(float(seconds), 15.0))
@@ -1237,30 +1289,26 @@ class Browser:
     def bring_to_front(self) -> None:
         try:
             self.page.bring_to_front()
-        except Exception:
+        except CDPError:
             pass
 
     def save_screenshot(self, path: "str | Path") -> bool:
         """Save the viewport as a JPEG file. False if the page cannot be captured right now
         (closed, or blocked by an open dialog); a missing picture must never stop a run."""
         try:
-            self.page.screenshot(path=str(path), type="jpeg", quality=self.screenshot_quality, timeout=5000)
+            Path(path).write_bytes(self.page.screenshot(self.screenshot_quality, timeout=5))
             return True
         except Exception:
             return False
 
     def screenshot(self) -> str:
         """Base64 JPEG of the viewport."""
-        raw = self.page.screenshot(type="jpeg", quality=self.screenshot_quality)
-        return base64.b64encode(raw).decode()
+        return base64.b64encode(self.page.screenshot(self.screenshot_quality)).decode()
 
     def _settle(self) -> None:
         """Give a click/navigation a moment to take effect without waiting on slow trackers."""
         page = self.page
-        try:
-            page.wait_for_load_state("domcontentloaded", timeout=2500)
-        except Exception:
-            pass
+        page.wait_for_load(2.5)
         page.wait_for_timeout(350)
 
     # ── helpers ────────────────────────────────────────────────────────────────────

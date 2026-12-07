@@ -40,8 +40,8 @@
   <text x="40" y="190" font-size="17" font-weight="800" fill="#17202B">Browser</text>
   <text x="224" y="190" font-size="12.5" text-anchor="end" fill="#4A5562">browser.py</text>
   <g font-size="13.5" fill="#4A5562">
-    <text x="40" y="226">Driven with Playwright:</text>
-    <text x="40" y="254" fill="#17202B">Bundled Chromium</text>
+    <text x="40" y="226">Over the DevTools Protocol:</text>
+    <text x="40" y="254" fill="#17202B">Installed Chrome, no WebDriver</text>
     <text x="40" y="278" fill="#17202B">Your Chrome and profile</text>
     <text x="40" y="302" fill="#17202B">Any browser over CDP</text>
     <text x="40" y="326" fill="#17202B">Amazon Bedrock AgentCore</text>

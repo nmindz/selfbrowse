@@ -1,7 +1,7 @@
 import pytest
 
 from selfbrowse import BrowseAgent, Browser
-from tests.conftest import ScriptedLLM
+from tests.conftest import ScriptedLLM, inner_text
 
 pytestmark = pytest.mark.browser
 DONE = ("done", {"success": True, "answer": "ok"})
@@ -20,7 +20,7 @@ def run(shop_url, tmp_path, script, **kw):
         f = refs(b)
         llm.script = [(n, a(f) if callable(a) else a) for n, a in llm.script]
         res = BrowseAgent("t", llm=llm, browser=b, home=tmp_path, **kw).run()
-        state = b.page.inner_text("#out")
+        state = inner_text(b, "#out")
     return res, llm, state
 
 

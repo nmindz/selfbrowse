@@ -482,9 +482,9 @@ async function continueRun(text) {
   openStreams(R.id, R.eventCount);
 }
 
-// ---- browser options: profile, installed Chrome, stealth ----
-const BOPT = { profile: 'optProfile', chrome: 'optChrome', stealth: 'optStealth' };
-function browserOptions() { return { profile: $('optProfile').checked, chrome: $('optChrome').checked && !$('optChrome').disabled, stealth: $('optStealth').checked }; }
+// ---- browser options: profile ----
+const BOPT = { profile: 'optProfile' };
+function browserOptions() { return { profile: $('optProfile').checked }; }
 {
   let saved = {};
   try { saved = JSON.parse(localStorage.getItem('sb.browser') || '{}'); } catch (_) { /* fine */ }
@@ -494,10 +494,7 @@ function browserOptions() { return { profile: $('optProfile').checked, chrome: $
 async function refreshBrowserInfo() {
   try {
     const i = await call('GET', '/browser-info');
-    $('optChrome').disabled = !i.chrome;
-    $('chromeNote').textContent = i.chrome ? 'A real Chrome looks less like automation than the bundled browser.' : 'Chrome was not found on this computer, so the bundled browser is used.';
-    if (i.packaged) { $('optStealth').checked = false; $('optStealth').disabled = true; }
-    $('stealthNote').textContent = i.packaged ? 'Not included in this build.' : i.stealth ? 'Hides common automation tells (Patchright).' : 'Needs one more package. If you turn it on, the next run tells you the install command.';
+    $('browserNote').textContent = i.browser ? 'Runs use the Google Chrome installed on this computer.' : 'Google Chrome was not found on this computer. Install it to run tasks.';
     $('profileSize').textContent = i.profile_bytes ? `${(i.profile_bytes / 1048576).toFixed(1)} MB saved` : 'Nothing saved yet';
   } catch (_) { /* the backend is not ready yet */ }
 }

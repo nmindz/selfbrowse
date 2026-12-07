@@ -2,7 +2,7 @@
 Remote browsers.
 
 A *cloud browser* is a Chromium that someone else runs and exposes over the Chrome DevTools
-Protocol (CDP). Selfbrowse attaches to it with Playwright's ``connect_over_cdp`` and drives it
+Protocol (CDP). Selfbrowse attaches to it over the same DevTools connection it uses locally and drives it
 like a local one.
 
 Most providers (Browserbase, Steel, Browserless, Anchor...) hand you a ``wss://`` URL: pass it

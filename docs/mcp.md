@@ -3,8 +3,7 @@
 Selfbrowse can run as an [MCP](https://modelcontextprotocol.io) server, so an assistant can use it as its browser:
 
 ```bash
-pip install 'selfbrowse[mcp]'
-playwright install chromium
+pip install 'selfbrowse[mcp]'      # drives the Google Chrome installed on this computer
 ```
 
 It offers two kinds of tools, and `--modes` chooses which ones the assistant gets (see [Who sees the pages](#who-sees-the-pages-modes)):
@@ -157,7 +156,7 @@ Google refuses to sign in a browser it sees being driven by automation ("This br
    "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome" --user-data-dir="$HOME/selfbrowse-chrome"
    ```
    On Windows: `"C:\Program Files\Google\Chrome\Application\chrome.exe" --user-data-dir="%USERPROFILE%\selfbrowse-chrome"`. Quit Chrome when you are signed in.
-3. Start Selfbrowse with real Chrome and that folder: `selfbrowse-mcp --channel chrome --profile ~/selfbrowse-chrome --headed`. In the Claude Desktop extension, turn on **Use installed Chrome** and pick the folder as **Browser profile**.
+3. Start Selfbrowse with that folder: `selfbrowse-mcp --profile ~/selfbrowse-chrome --headed`. In the Claude Desktop extension, pick the folder as **Browser profile**.
 
-`--channel chrome` matters: Chrome encrypts the saved login with its own key, which the bundled Chromium cannot read. Use a separate folder, not your everyday Chrome profile: Chrome does not allow automation of its default profile, and the agent should only see the accounts you signed in for it.
+Use Chrome itself (the default) for this: Chrome encrypts the saved login with its own key, which Chromium cannot read. Use a separate folder, not your everyday Chrome profile: Chrome does not allow automation of its default profile, and the agent should only see the accounts you signed in for it.
 

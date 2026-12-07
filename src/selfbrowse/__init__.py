@@ -6,7 +6,7 @@ __version__ = "0.5.1"
 __all__ = ["BrowseAgent", "Browser", "RunResult", "Step", "Usage", "run_flow", "__version__"]
 
 
-def __getattr__(name: str):             # lazy: importing `selfbrowse` must not import Playwright
+def __getattr__(name: str):             # lazy: importing `selfbrowse` must not load the browser engine
     if name == "BrowseAgent":
         from selfbrowse.agent import BrowseAgent
         return BrowseAgent

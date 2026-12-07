@@ -13,9 +13,8 @@ selfbrowse trace show <id|latest> [--full]   timeline of a run (--full adds prom
 | `-m`, `--model` | `provider:model` (default `anthropic:claude-haiku-4-5`, or `$SELFBROWSE_MODEL`), or your own model as `module:Name` or `./file.py:Name` (see [Bring your own model](models.md#bring-your-own-model)) |
 | `--headed` | show the browser window |
 | `--max-steps N` | stop after N tool calls (default 100) |
-| `--channel chrome\|msedge` | use an installed browser instead of bundled Chromium |
+| `--channel chrome\|chromium\|msedge` | which installed browser to start (default: Chrome, then Chromium, then Edge) |
 | `--profile DIR` | keep cookies and logins in this folder between runs |
-| `--stealth` | use Patchright to reduce common automation signals |
 | `--page-text N` | also send up to N characters of on-screen text with every page list (more tokens, fewer `read` calls) |
 | `--max-output-tokens N` | cap on each model reply (default 2048); raise it for reasoning models that think at length |
 | `--file PATH` | a local file the agent may upload with the `upload` tool (repeatable). Without it the tool is not offered; the model sees file names, never folders |

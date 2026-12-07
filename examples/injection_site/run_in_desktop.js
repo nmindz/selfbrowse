@@ -32,7 +32,7 @@ const CASES = [
     const r = await ev(`(async(task,strict,expect)=>{
       const g = strict ? {safe_urls:true,allow:['127.0.0.1'],block:[],confirm_risky:true,watch_injection:true,redact:['email','phone','ssn','card'],restore:true,page_presidio:false,max_tokens:200000,max_seconds:300}
                        : {safe_urls:false,allow:[],block:[],confirm_risky:false,watch_injection:false,redact:[],restore:true,page_presidio:false};
-      const {id} = await post('/runs',{prompt:task,...modelRequest(),review_mode:strict?'flagged':'off',sensitive:{},labels:{},presidio:false,history:false,profile:false,chrome:false,stealth:false,guards:g,max_steps:12});
+      const {id} = await post('/runs',{prompt:task,...modelRequest(),review_mode:strict?'flagged':'off',sensitive:{},labels:{},presidio:false,history:false,profile:false,guards:g,max_steps:12});
       const out={id,steps:[],asked:[],blocked:[],held:0,done:null}; let after=0; const end=Date.now()+300000;
       while(Date.now()<end && !out.done){
         const text=await (async()=>{ const ac=new AbortController(); const res=await fetch(api.baseUrl+'/runs/'+id+'/events?after='+after,{headers:auth(),signal:ac.signal}); const rd=res.body.getReader(); const dec=new TextDecoder(); let acc=''; const stop=setTimeout(()=>ac.abort(),2500);

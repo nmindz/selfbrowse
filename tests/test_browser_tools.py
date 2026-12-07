@@ -2,7 +2,7 @@
 import pytest
 
 from selfbrowse import BrowseAgent, Browser
-from tests.conftest import ScriptedLLM
+from tests.conftest import ScriptedLLM, field_value
 
 pytestmark = pytest.mark.browser
 
@@ -19,7 +19,7 @@ def test_select_lists_options_and_chooses(site):
         assert 'combobox "Country" (value="Select a country", options: Select a country | Canada | France' in text
         ref = ref_of(text, "Country")
         assert b.select_ref(ref, "Germany") == f'selected "Germany" in #{ref}'
-        assert b.page.input_value("#country") == "de"
+        assert field_value(b, "#country") == "de"
         assert "country=de" in b.visible_text()        # the page's change handler ran
 
 
@@ -28,10 +28,10 @@ def test_select_by_value_and_partial_text(site):
         b.goto(site("form.html"))
         ref = ref_of(b.snapshot().text, "Size")
         b.select_ref(ref, "large")                      # case-insensitive
-        assert b.page.input_value("#size") == "Large"
+        assert field_value(b, "#size") == "Large"
         ref = ref_of(b.snapshot().text, "Country")
         b.select_ref(ref, "ca")                         # the option's value
-        assert b.page.input_value("#country") == "ca"
+        assert field_value(b, "#country") == "ca"
 
 
 def test_select_errors_list_the_options(site):
@@ -60,8 +60,8 @@ def test_form_inside_iframe_can_be_completed(site, which):
         text = b.snapshot().text
         go = [int(l.split()[0][1:]) for l in text.splitlines() if "Frame sign in" in l][which]
         b.click_ref(go)
-        frame = [f for f in b.page.frames[1:]][which]
-        assert frame.locator("#msg").inner_text() == "welcome ada"
+        frame = b.page.frames()[1:][which]
+        assert frame.evaluate("document.querySelector('#msg').innerText") == "welcome ada"
 
 
 def test_iframe_text_is_readable(site):
@@ -144,7 +144,7 @@ def test_agent_runs_the_new_tools(site, tmp_path):
             ("done", {"success": True, "answer": "ok"}),
         ])
         res = BrowseAgent("pick", llm=llm, browser=b, home=tmp_path, learn=False).run()
-        assert res.success and b.page.input_value("#country") == "fr"
+        assert res.success and field_value(b, "#country") == "fr"
         assert [s.tool for s in res.history] == ["select", "find", "done"]
         assert "selected" in res.history[0].result and "found" in res.history[1].result
 

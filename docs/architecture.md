@@ -14,7 +14,7 @@ The loop lives in `agent.py` (`BrowseAgent._loop`). Each pass does the following
 4. **Ask the model.** The request holds the system prompt, the tool schemas, the task and the conversation. Only the newest page list is kept, along with the two most recent `read` results; older ones are trimmed first.
 5. **Repair the reply and check the budget.** A tool call written as text, a wrong argument name or an unknown tool is fixed or answered with what to send. Budget guardrails (`after_step`) stop a run that has gone over.
 6. **Guardrails check the action.** `check_url` judges where a `goto` would land, and `before_action` judges the click or typing. A guardrail can block the action, or ask a person to confirm it. With nobody to ask, a confirmation becomes a block.
-7. **Act in the browser.** The tool runs through Playwright. This is the only point where real values exist: `<secret:NAME>` and `<EMAIL_1>` are swapped for the real text as it is typed, and a placeholder is refused on any site it was not seen on.
+7. **Act in the browser.** The tool runs as trusted mouse and keyboard events over the Chrome DevTools Protocol. This is the only point where real values exist: `<secret:NAME>` and `<EMAIL_1>` are swapped for the real text as it is typed, and a placeholder is refused on any site it was not seen on.
 8. **Record what worked.** A click that opened another page or dismissed a banner is noted for this page type. The notes are written to disk only if the run succeeds.
 
 The run ends when the model calls `done`, a guardrail stops it, the step limit is reached, or a person declines a hand-off.
@@ -38,7 +38,8 @@ Two limits apply. Page text that no guardrail masks is sent as it appears, so a 
 | Module | What it holds |
 |---|---|
 | `agent.py` | `BrowseAgent`: the loop, reply repair, loop guards, hand-off, replay and learning hooks |
-| `browser.py` | `Browser`: Playwright wrapper, the page snapshot, tabs, dialogs, frames, CDP attach |
+| `browser.py` | `Browser`: the page snapshot, tabs, dialogs, frames, uploads, CDP attach, on top of `cdp/` |
+| `cdp/` | A small DevTools client in the nodriver style: starts installed Chrome as a plain process (no automation flags), one websocket with flat sessions per tab and cross-site frame, scripts in isolated worlds without `Runtime.enable`, trusted `Input.*` events, navigation checks through `Fetch`, video from the screencast via `ffmpeg` |
 | `tools.py` | The tool schemas sent to the model, and the repair of sloppy tool calls |
 | `prompts.py` | The system prompt and the context-trimming constants |
 | `guardrails.py` | The `Guardrail` base class, the built-in guardrails, and the placeholder vault |

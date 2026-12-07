@@ -268,7 +268,7 @@ def test_a_closed_window_is_reopened_on_the_next_call(served, site):
         session = server.selfbrowse_session
         async with Client(server) as c:
             await call(c, "browser_goto", url=site("form.html"))
-            await session.run(lambda: session._browser._context.close())      # what closing the window does
+            await session.run(lambda: [p.close() for p in session._browser._ctx.open_pages()])   # what closing the window does
             snap = text_of(await call(c, "browser_snapshot"))
             assert "window was closed, so a new one was opened" in snap and "Error" not in snap
             out = text_of(await call(c, "browser_goto", url=site("form.html")))
