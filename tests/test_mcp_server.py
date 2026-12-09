@@ -65,6 +65,15 @@ def test_modes_can_be_limited(served):
     assert run(go(("task",))) == {"browse"}
 
 
+def test_instructions_name_only_the_tools_offered(served):
+    async def go(modes):
+        async with Client(served(modes=modes)) as c:
+            return c.instructions
+    step, task = run(go(("step",))), run(go(("task",)))
+    assert "browser_snapshot" in step and "browse`" not in step
+    assert "`browse`" in task and "browser_" not in task
+
+
 def test_step_mode_drives_a_dropdown_form(served, site):
     async def go():
         async with Client(served()) as c:

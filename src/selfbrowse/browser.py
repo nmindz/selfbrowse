@@ -856,7 +856,7 @@ class Browser:
             data = self._eval(_SNAPSHOT_JS, {"max": self.max_elements, "near": list(near[1:]) if near else None, "dnd": self._dnd_token})
         except PageNotResponding as exc:
             self._elements, self._frames = [], []
-            text = (f"[{self.page.url}]\n[the page is still loading: {exc}. Call wait to give it more time, "
+            text = (f"[{self.page.url}]\n[the page is still loading: {exc}. Give it a moment and look again, "
                     "or go back and try something else]")
             return Snapshot(text, [], self.page.url, "")
         page = self.page
